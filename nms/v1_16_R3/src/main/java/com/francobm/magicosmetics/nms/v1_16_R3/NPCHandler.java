@@ -1,6 +1,7 @@
 package com.francobm.magicosmetics.nms.v1_16_R3;
 
 import com.francobm.magicosmetics.nms.NPC.ItemSlot;
+import com.francobm.magicosmetics.nms.balloon.BalloonMotion;
 import com.francobm.magicosmetics.nms.NPC.NPC;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -30,6 +31,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 public class NPCHandler extends NPC {
+    private BalloonMotion motion = new BalloonMotion();
 
     private EntityArmorStand balloon;
     private EntityLiving leashed;
@@ -60,6 +62,7 @@ public class NPCHandler extends NPC {
         //npc.b(player.getLocation().getX(), player.getLocation().getY(), player.getLocation().getZ(), player.getLocation().getYaw(), player.getLocation().getPitch());
         //balloon
         balloon = new EntityArmorStand(EntityTypes.ARMOR_STAND, world);
+        motion = new BalloonMotion();
         balloon.setInvulnerable(true); //invulnerable true
         balloon.setInvisible(true); //Invisible true
         EntityArmorStand entityPunch = new EntityArmorStand(EntityTypes.ARMOR_STAND, world);
@@ -106,6 +109,7 @@ public class NPCHandler extends NPC {
         npc.setPositionRotation(location.getX(), location.getY(), location.getZ(), location.getYaw(), 0);
         //balloon
         balloon = new EntityArmorStand(EntityTypes.ARMOR_STAND, world);
+        motion = new BalloonMotion();
         balloon.setInvulnerable(true); //invulnerable true
         balloon.setInvisible(true); //Invisible true
         EntityArmorStand entityPunch = new EntityArmorStand(EntityTypes.ARMOR_STAND, world);
@@ -315,37 +319,8 @@ public class NPCHandler extends NPC {
         EntityPlayer p = ((CraftPlayer)player).getHandle();
         //
         if(balloonPosition == null) return;
-        if (!floatLoop) {
-            y += 0.01;
-            balloonPosition.add(0, 0.01, 0);
-            //standToLoc.setYaw(standToLoc.getYaw() - 3F);
-            if (y > 0.10) {
-                floatLoop = true;
-            }
-        } else {
-            y -= 0.01;
-            balloonPosition.subtract(0, 0.01, 0);
-            //standToLoc.setYaw(standToLoc.getYaw() + 3F);
-            if (y < (-0.11 + 0)) {
-                floatLoop = false;
-                rotate *= -1;
-            }
-        }
-        if (!rotateLoop) {
-            rot += 0.01;
-            balloon.setHeadPose(new Vector3f(balloon.r().getX() - 0.5f, balloon.r().getY(), balloon.r().getZ() + rotate));
-            //armorStand.setHeadPose(armorStand.getHeadPose().add(0, 0, rotate).subtract(0.008, 0, 0));
-            if (rot > 0.20) {
-                rotateLoop = true;
-            }
-        } else {
-            rot -= 0.01;
-            balloon.setHeadPose(new Vector3f(balloon.r().getX() + 0.5f, balloon.r().getY(), balloon.r().getZ() + rotate));
-            //armorStand.setHeadPose(armorStand.getHeadPose().add(0.008, 0, rotate));//.subtract(0.006, 0, 0));
-            if (rot < -0.20) {
-                rotateLoop = false;
-            }
-        }
+        motion.sway(balloonPosition);
+        balloon.setHeadPose(new Vector3f(balloon.r().getX() + motion.pitch(), balloon.r().getY(), balloon.r().getZ() + motion.roll()));
         leashed.setLocation(balloonPosition.getX(), balloonPosition.getY(), balloonPosition.getZ(), balloonPosition.getYaw(), balloonPosition.getPitch());
         balloon.setLocation(balloonPosition.getX(), balloonPosition.getY() - 1.3, balloonPosition.getZ(), balloonPosition.getYaw(), balloonPosition.getPitch());
         p.playerConnection.sendPacket(new PacketPlayOutEntityMetadata(balloon.getId(), balloon.getDataWatcher(), true));
@@ -357,37 +332,8 @@ public class NPCHandler extends NPC {
         EntityPlayer p = ((CraftPlayer)player).getHandle();
         //
         if(balloonPosition == null) return;
-        if (!floatLoop) {
-            y += 0.01;
-            balloonPosition.add(0, 0.01, 0);
-            //standToLoc.setYaw(standToLoc.getYaw() - 3F);
-            if (y > 0.10) {
-                floatLoop = true;
-            }
-        } else {
-            y -= 0.01;
-            balloonPosition.subtract(0, 0.01, 0);
-            //standToLoc.setYaw(standToLoc.getYaw() + 3F);
-            if (y < (-0.11 + 0)) {
-                floatLoop = false;
-                rotate *= -1;
-            }
-        }
-        if (!rotateLoop) {
-            rot += 0.01;
-            balloon.setRightArmPose(new Vector3f(balloon.rightArmPose.getX() - 0.5f, balloon.rightArmPose.getY(), balloon.rightArmPose.getZ() + rotate));
-            //armorStand.setHeadPose(armorStand.getHeadPose().add(0, 0, rotate).subtract(0.008, 0, 0));
-            if (rot > 0.20) {
-                rotateLoop = true;
-            }
-        } else {
-            rot -= 0.01;
-            balloon.setRightArmPose(new Vector3f(balloon.rightArmPose.getX() + 0.5f, balloon.rightArmPose.getY(), balloon.rightArmPose.getZ() + rotate));
-            //armorStand.setHeadPose(armorStand.getHeadPose().add(0.008, 0, rotate));//.subtract(0.006, 0, 0));
-            if (rot < -0.20) {
-                rotateLoop = false;
-            }
-        }
+        motion.sway(balloonPosition);
+        balloon.setRightArmPose(new Vector3f(balloon.rightArmPose.getX() + motion.pitch(), balloon.rightArmPose.getY(), balloon.rightArmPose.getZ() + motion.roll()));
         leashed.setLocation(balloonPosition.getX(), balloonPosition.getY(), balloonPosition.getZ(), balloonPosition.getYaw(), balloonPosition.getPitch());
         balloon.setLocation(balloonPosition.getX(), balloonPosition.getY() - 1.3, balloonPosition.getZ(), balloonPosition.getYaw(), balloonPosition.getPitch());
         p.playerConnection.sendPacket(new PacketPlayOutEntityMetadata(balloon.getId(), balloon.getDataWatcher(), true));
