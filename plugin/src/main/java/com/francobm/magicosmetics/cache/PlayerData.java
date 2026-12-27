@@ -9,8 +9,10 @@ import com.francobm.magicosmetics.cache.cosmetics.Spray;
 import com.francobm.magicosmetics.cache.cosmetics.WStick;
 import com.francobm.magicosmetics.cache.cosmetics.balloons.Balloon;
 import com.francobm.magicosmetics.events.*;
+import com.francobm.magicosmetics.nms.IRangeManager;
 import com.francobm.magicosmetics.nms.NPC.ItemSlot;
 import com.francobm.magicosmetics.nms.NPC.NPC;
+import com.francobm.magicosmetics.provider.ItemsAdder;
 import com.francobm.magicosmetics.utils.Utils;
 import com.francobm.magicosmetics.utils.XMaterial;
 import com.francobm.magicosmetics.MagicCosmetics;
@@ -24,9 +26,6 @@ import org.bukkit.entity.Pose;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffectType;
 
-import java.io.ByteArrayOutputStream;
-import java.io.DataOutputStream;
-import java.io.IOException;
 import java.util.*;
 
 public class PlayerData {
@@ -54,8 +53,9 @@ public class PlayerData {
     private float speedFly;
     private boolean hideCosmetics;
     private boolean hasInBlackList;
+    private final IRangeManager rangeManager;
 
-    public PlayerData(UUID uniqueId, String name){
+    public PlayerData(UUID uniqueId, String name, IRangeManager rangeManager){
         this.uniqueId = uniqueId;
         this.name = name;
         this.hat = null;
@@ -73,11 +73,12 @@ public class PlayerData {
         this.zone = null;
         this.inventory = new HashMap<>();
         this.offlinePlayer = Bukkit.getOfflinePlayer(uniqueId);
+        this.rangeManager = rangeManager;
     }
 
     public static PlayerData getPlayer(OfflinePlayer player){
         if(!players.containsKey(player.getUniqueId())){
-            PlayerData playerData = new PlayerData(player.getUniqueId(), player.getName());
+            PlayerData playerData = new PlayerData(player.getUniqueId(), player.getName(), null/*MagicCosmetics.getInstance().getVersion().createRangeManager(player.getPlayer())*/);
             players.put(player.getUniqueId(), playerData);
             return playerData;
         }
@@ -97,16 +98,16 @@ public class PlayerData {
 
     public void updateCosmetics(){
         clearCosmeticsInUse(true);
-        if(hat != null && !hat.update()){
+        if(hat != null && !hat.updateProperties()){
             removeHat();
         }
-        if(wStick != null && !wStick.update()) {
+        if(wStick != null && !wStick.updateProperties()) {
             removeWStick();
         }
-        if(balloon != null && !balloon.update()) {
+        if(balloon != null && !balloon.updateProperties()) {
             removeBalloon();
         }
-        if(spray != null && !spray.update()) {
+        if(spray != null && !spray.updateProperties()) {
             removeSpray();
         }
         /*for(Cosmetic cosmetic : cosmetics){
@@ -192,6 +193,7 @@ public class PlayerData {
         this.hat = hat;
         if(this.hat == null) return;
         this.hat.setPlayer(offlinePlayer.getPlayer());
+        this.hat.setHideCosmetic(hideCosmetics);
         activeHat();
     }
 
@@ -203,6 +205,7 @@ public class PlayerData {
         this.bag = bag;
         if(this.bag == null) return;
         this.bag.setPlayer(offlinePlayer.getPlayer());
+        this.bag.setHideCosmetic(hideCosmetics);
     }
 
     public WStick getWStick() {
@@ -213,6 +216,7 @@ public class PlayerData {
         this.wStick = wStick;
         if(this.wStick == null) return;
         this.wStick.setPlayer(offlinePlayer.getPlayer());
+        this.wStick.setHideCosmetic(hideCosmetics);
         activeWStick();
     }
 
@@ -224,6 +228,7 @@ public class PlayerData {
         this.balloon = balloon;
         if(this.balloon == null) return;
         this.balloon.setPlayer(offlinePlayer.getPlayer());
+        this.balloon.setHideCosmetic(hideCosmetics);
     }
 
     public Cosmetic getSpray() {
@@ -234,6 +239,7 @@ public class PlayerData {
         this.spray = spray;
         if(this.spray == null) return;
         this.spray.setPlayer(offlinePlayer.getPlayer());
+        this.spray.setHideCosmetic(hideCosmetics);
     }
 
     public void removeCosmetic(String cosmeticId){
@@ -285,7 +291,6 @@ public class PlayerData {
     }
 
     public void setCosmetic(CosmeticType cosmeticType, Cosmetic cosmetic){
-        if(cosmetic == null) return;
         switch (cosmeticType){
             case HAT:
                 clearHat();
@@ -380,7 +385,7 @@ public class PlayerData {
     public boolean hasCosmeticById(String id) {
         MagicCosmetics plugin = MagicCosmetics.getInstance();
         Cosmetic cosmetic = Cosmetic.getCosmetic(id);
-        if(plugin.isPermissions() && !cosmetic.getPermission().isEmpty() && plugin.isLuckPerms()) {
+        if(plugin.isPermissions() && !cosmetic.getPermission().isEmpty()) {
             return cosmetic.hasPermission(getOfflinePlayer().getPlayer());
         }
         return cosmetics.containsKey(id);
@@ -457,7 +462,7 @@ public class PlayerData {
                 return;
             case BAG:
                 Bag bag = (Bag) cosmetic;
-                Bag newBag = new Bag(bag.getId(), bag.getName(), bag.getItemStack().clone(), bag.getModelData(), bag.getBagForMe(), bag.isColored(), bag.getSpace(), bag.getCosmeticType(), bag.getColor(), bag.getDistance(), bag.getPermission(), bag.isTexture(), bag.isHideMenu(), bag.getHeight(), bag.isUseEmote(), bag.getBackPackEngine() != null ? bag.getBackPackEngine().getClone() : null, bag.getNamespacedKey());
+                Bag newBag = new Bag(bag.getId(), bag.getName(), bag.getItemStack().clone(), bag.getModelData(), bag.getBagForMe(), bag.isColored(), bag.getSpace(), bag.getCosmeticType(), bag.getColor(), bag.getDistance(), bag.getPermission(), bag.isTexture(), bag.isHideMenu(), bag.getHeight(), bag.isUseEmote(), bag.getBackPackEngine() != null ? bag.getBackPackEngine().getClone() : null, bag.getNamespacedKey(), bag.isDisplay());
                 newBag.setColorBlocked(cosmetic.isColorBlocked());
                 newBag.setPlayer(player);
                 cosmetics.put(cosmetic.getId(), newBag);
@@ -665,50 +670,34 @@ public class PlayerData {
 
     public void clearHat(){
         Player player = getOfflinePlayer().getPlayer();
-        if(player == null){
-            return;
-        }
-        if(hat == null){
-            return;
-        }
+        if(player == null) return;
+        if(hat == null) return;
         if(hat.isRemovedLendEntity()) return;
-        hat.clear();
+        hat.remove();
     }
 
     public void clearBag(){
         Player player = getOfflinePlayer().getPlayer();
-        if(player == null){
-            return;
-        }
-        if(bag == null){
-            return;
-        }
+        if(player == null) return;
+        if(bag == null) return;
         if(bag.isRemovedLendEntity()) return;
-        bag.clear();
+        bag.remove();
     }
 
     public void clearWStick(){
         Player player = getOfflinePlayer().getPlayer();
-        if(player == null){
-            return;
-        }
-        if(wStick == null){
-            return;
-        }
+        if(player == null) return;
+        if(wStick == null) return;
         if(wStick.isRemovedLendEntity()) return;
-        wStick.clear();
+        wStick.remove();
     }
 
     public void clearBalloon(){
         Player player = getOfflinePlayer().getPlayer();
-        if(player == null){
-            return;
-        }
-        if(balloon == null){
-            return;
-        }
+        if(player == null) return;
+        if(balloon == null) return;
         if(balloon.isRemovedLendEntity()) return;
-        balloon.clear();
+        balloon.remove();
     }
 
     public void clearSpray(){
@@ -720,7 +709,7 @@ public class PlayerData {
             return;
         }
         if(spray.isRemovedLendEntity()) return;
-        spray.clear();
+        spray.remove();
     }
 
     public void clearPreviewHat(){
@@ -783,7 +772,7 @@ public class PlayerData {
         if(previewSpray == null){
             return;
         }
-        previewSpray.clear();
+        previewSpray.remove();
     }
 
     public void activeHat(){
@@ -795,9 +784,11 @@ public class PlayerData {
             return;
         }
         if(isZone) return;
-        if(MagicCosmetics.getInstance().isItemsAdder()){
-            if(MagicCosmetics.getInstance().getItemsAdder().hasEmote(player) && hat.isUseEmote()){
-                hat.active();
+        MagicCosmetics plugin = MagicCosmetics.getInstance();
+        if(plugin.isResourcePlugin() && plugin.getResourcePlugin() instanceof ItemsAdder) {
+            ItemsAdder itemsAdder = (ItemsAdder) plugin.getResourcePlugin();
+            if(itemsAdder.hasEmote(player) && hat.isUseEmote()){
+                hat.update();
                 return;
             }
         }
@@ -805,7 +796,7 @@ public class PlayerData {
             clearHat();
             return;
         }
-        hat.active();
+        hat.update();
     }
 
     public void activeBag(){
@@ -817,17 +808,20 @@ public class PlayerData {
             return;
         }
         if(isZone) return;
-        if(MagicCosmetics.getInstance().isItemsAdder()){
-            if(MagicCosmetics.getInstance().getItemsAdder().hasEmote(player) && bag.isUseEmote()){
-                bag.active();
+        MagicCosmetics plugin = MagicCosmetics.getInstance();
+        if(plugin.isResourcePlugin() && plugin.getResourcePlugin() instanceof ItemsAdder) {
+            ItemsAdder itemsAdder = (ItemsAdder) plugin.getResourcePlugin();
+            if(itemsAdder.hasEmote(player) && bag.isUseEmote()){
+                bag.update();
                 return;
             }
         }
-        if(player.getPose() == Pose.SLEEPING || player.getPose() == Pose.SWIMMING || player.isGliding() || player.isInvisible() || player.hasPotionEffect(PotionEffectType.INVISIBILITY)){
+        Material material = player.getLocation().getBlock().getType();
+        if(player.getPose() == Pose.SLEEPING || player.getPose() == Pose.SWIMMING || player.isGliding() || player.isInvisible() || player.hasPotionEffect(PotionEffectType.INVISIBILITY) || material  == Material.NETHER_PORTAL || material  == Material.END_PORTAL){
             clearBag();
             return;
         }
-        bag.active();
+        bag.update();
     }
 
     public void activeWStick(){
@@ -839,9 +833,11 @@ public class PlayerData {
             return;
         }
         if(isZone) return;
-        if(MagicCosmetics.getInstance().isItemsAdder()){
-            if(MagicCosmetics.getInstance().getItemsAdder().hasEmote(player) && wStick.isUseEmote()){
-                wStick.active();
+        MagicCosmetics plugin = MagicCosmetics.getInstance();
+        if(plugin.isResourcePlugin() && plugin.getResourcePlugin() instanceof ItemsAdder) {
+            ItemsAdder itemsAdder = (ItemsAdder) plugin.getResourcePlugin();
+            if(itemsAdder.hasEmote(player) && wStick.isUseEmote()){
+                wStick.update();
                 return;
             }
         }
@@ -849,7 +845,7 @@ public class PlayerData {
             clearWStick();
             return;
         }
-        wStick.active();
+        wStick.update();
     }
 
     public void activeBalloon(){
@@ -861,9 +857,11 @@ public class PlayerData {
             return;
         }
         if(isZone) return;
-        if(MagicCosmetics.getInstance().isItemsAdder()){
-            if(MagicCosmetics.getInstance().getItemsAdder().hasEmote(player) && balloon.isUseEmote()){
-                balloon.active();
+        MagicCosmetics plugin = MagicCosmetics.getInstance();
+        if(plugin.isResourcePlugin() && plugin.getResourcePlugin() instanceof ItemsAdder) {
+            ItemsAdder itemsAdder = (ItemsAdder) plugin.getResourcePlugin();
+            if(itemsAdder.hasEmote(player) && balloon.isUseEmote()){
+                balloon.update();
                 return;
             }
         }
@@ -871,7 +869,7 @@ public class PlayerData {
             balloon.lendToEntity();
             return;
         }
-        balloon.active();
+        balloon.update();
     }
 
     public void previewDraw(){
@@ -909,7 +907,7 @@ public class PlayerData {
             return;
         }
         if(isZone) return;
-        spray.active();
+        spray.update();
     }
 
     public void activePreviewHat(){
@@ -1019,6 +1017,13 @@ public class PlayerData {
             spray.clearClose();
     }
 
+    public void forceClearCosmeticsInventory() {
+        if(hat != null)
+            hat.forceRemove();
+        if(wStick != null)
+            wStick.forceRemove();
+    }
+
     public void clearCosmeticsInventory() {
         clearHat();
         clearWStick();
@@ -1058,7 +1063,7 @@ public class PlayerData {
             if(helmet != null){
                 if(player.getInventory().firstEmpty() == -1){
                     Utils.sendSound(player, Sound.getSound("on_enter_zone_error"));
-                    plugin.getCosmeticsManager().sendMessage(player,plugin.prefix + plugin.getMessages().getString("zone-exit-by-helmet"));
+                    Utils.sendMessage(player,plugin.prefix + plugin.getMessages().getString("zone-exit-by-helmet"));
                     return false;
                 }
             }
@@ -1067,7 +1072,7 @@ public class PlayerData {
         if(helmet != null) {
             if (player.getInventory().firstEmpty() == -1) {
                 Utils.sendSound(player, Sound.getSound("on_enter_zone_error"));
-                plugin.getCosmeticsManager().sendMessage(player,plugin.prefix + plugin.getMessages().getString("zone-exit-by-helmet"));
+                Utils.sendMessage(player,plugin.prefix + plugin.getMessages().getString("zone-exit-by-helmet"));
                 return false;
             }
         }
@@ -1086,7 +1091,7 @@ public class PlayerData {
             if (!offHand.getType().isAir()) {
                 if (player.getInventory().firstEmpty() == -1) {
                     Utils.sendSound(player, Sound.getSound("on_enter_zone_error"));
-                    plugin.getCosmeticsManager().sendMessage(player, plugin.prefix + plugin.getMessages().getString("zone-exit-by-offhand"));
+                    Utils.sendMessage(player, plugin.prefix + plugin.getMessages().getString("zone-exit-by-offhand"));
                     return false;
                 }
             }
@@ -1095,7 +1100,7 @@ public class PlayerData {
         if(!offHand.getType().isAir()) {
             if(player.getInventory().firstEmpty() == -1){
                 Utils.sendSound(player, Sound.getSound("on_enter_zone_error"));
-                plugin.getCosmeticsManager().sendMessage(player,plugin.prefix + plugin.getMessages().getString("zone-exit-by-offhand"));
+                Utils.sendMessage(player,plugin.prefix + plugin.getMessages().getString("zone-exit-by-offhand"));
                 return false;
             }
         }
@@ -1145,14 +1150,14 @@ public class PlayerData {
             exitZone();
             return;
         }
-        if(plugin.isItemsAdder()){
-            if(plugin.getItemsAdder().hasEmote(player)){
-                plugin.getItemsAdder().stopEmote(player);
+        if(plugin.isResourcePlugin()){
+            if(plugin.getResourcePlugin() instanceof ItemsAdder) {
+                ItemsAdder itemsAdder = (ItemsAdder) plugin.getResourcePlugin();
+                if(itemsAdder.hasEmote(player)){
+                    itemsAdder.stopEmote(player);
+                }
             }
-            title = plugin.getItemsAdder().replaceFontImages(title);
-        }
-        if(plugin.isOraxen()){
-            title = plugin.getOraxen().replaceFontImages(title);
+            title = plugin.getResourcePlugin().replaceFontImages(title);
         }
         ZoneExitEvent exitEvent;
         if(!removeHelmet()){
@@ -1193,15 +1198,15 @@ public class PlayerData {
         }
         player.sendTitle(title, "", 15, 7, 15);
         clearCosmeticsInUse(true);
+        for(BossBar bossBar : plugin.getBossBar()){
+            if(bossBar.getPlayers().contains(player)) continue;
+            bossBar.addPlayer(player);
+        }
         plugin.getServer().getScheduler().runTaskLater(plugin, (task) -> {
             if(hat != null)
                 hat.setHideCosmetic(true);
             if(wStick != null)
                 wStick.setHideCosmetic(true);
-            for(BossBar bossBar : plugin.getBossBar()){
-                if(bossBar.getPlayers().contains(player)) continue;
-                bossBar.addPlayer(player);
-            }
             saveItems();
             if(player.getGameMode() == GameMode.SPECTATOR) {
                 //player.setSpectatorTarget(zone.getSpec());
@@ -1259,19 +1264,16 @@ public class PlayerData {
         plugin.getServer().getPluginManager().callEvent(event);
         if(event.isCancelled()) return;
         String title = plugin.getMessages().getString("title-zone.exit");
-        if(plugin.isItemsAdder()){
-            title = plugin.getItemsAdder().replaceFontImages(title);
-        }
-        if(plugin.isOraxen()){
-            title = plugin.getOraxen().replaceFontImages(title);
+        if(plugin.isResourcePlugin()){
+            title = plugin.getResourcePlugin().replaceFontImages(title);
         }
         player.sendTitle(title, "", 15, 7, 15);
         Utils.showPlayer(player);
         sneak = true;
+        for(BossBar bossBar : plugin.getBossBar()){
+            bossBar.removePlayer(player);
+        }
         plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
-            for(BossBar bossBar : plugin.getBossBar()){
-                bossBar.removePlayer(player);
-            }
             loadItems();
             if(plugin.gameMode == null){
                 player.setGameMode(gameMode);
@@ -1290,7 +1292,7 @@ public class PlayerData {
                 plugin.getVersion().setCamera(player, player);
                 player.teleport(zone.getExit());
                 setZone(null);
-                plugin.getCosmeticsManager().sendMessage(player, plugin.prefix + plugin.getMessages().getString("exit-color-without-perm"));
+                Utils.sendMessage(player, plugin.prefix + plugin.getMessages().getString("exit-color-without-perm"));
                 return;
             }
             if(plugin.isPermissions()){
@@ -1358,7 +1360,7 @@ public class PlayerData {
             }
             if(count != 0){
                 if(count == 4){
-                    plugin.getCosmeticsManager().sendMessage(player,plugin.prefix + plugin.getMessages().getString("exit-all-cosmetics"));
+                    Utils.sendMessage(player,plugin.prefix + plugin.getMessages().getString("exit-all-cosmetics"));
                     isZone = false;
                     sneak = false;
                     spectator = false;
@@ -1369,7 +1371,7 @@ public class PlayerData {
                     setZone(null);
                     return;
                 }
-                plugin.getCosmeticsManager().sendMessage(player,plugin.prefix + plugin.getMessages().getString("exit-some-cosmetics").replace("%count%", String.valueOf(count)));
+                Utils.sendMessage(player,plugin.prefix + plugin.getMessages().getString("exit-some-cosmetics").replace("%count%", String.valueOf(count)));
             }
             isZone = false;
             sneak = false;
@@ -1435,17 +1437,17 @@ public class PlayerData {
                     return false;
                 }
                 if(mainHand.getAmount() < token.getItemStack().getAmount()){
-                    plugin.getCosmeticsManager().sendMessage(player, plugin.prefix + plugin.getMessages().getString("insufficient-tokens"));
+                    Utils.sendMessage(player, plugin.prefix + plugin.getMessages().getString("insufficient-tokens"));
                     return false;
                 }
                 if(!cosmetic.getPermission().isEmpty() && plugin.isLuckPerms()){
                     if(cosmetic.hasPermission(player)){
-                        plugin.getCosmeticsManager().sendMessage(player, plugin.prefix + plugin.getMessages().getString("already-token"));
+                        Utils.sendMessage(player, plugin.prefix + plugin.getMessages().getString("already-token"));
                         return false;
                     }
                 }else {
                     if (playerData.getCosmeticById(token.getCosmetic()) != null) {
-                        plugin.getCosmeticsManager().sendMessage(player, plugin.prefix + plugin.getMessages().getString("already-token"));
+                        Utils.sendMessage(player, plugin.prefix + plugin.getMessages().getString("already-token"));
                         return false;
                     }
                 }
@@ -1467,17 +1469,17 @@ public class PlayerData {
                     return false;
                 }
                 if(offHand.getAmount() < token.getItemStack().getAmount()){
-                    plugin.getCosmeticsManager().sendMessage(player, plugin.prefix + plugin.getMessages().getString("insufficient-tokens"));
+                    Utils.sendMessage(player, plugin.prefix + plugin.getMessages().getString("insufficient-tokens"));
                     return false;
                 }
                 if(!cosmetic.getPermission().isEmpty() && plugin.isLuckPerms()){
                     if(cosmetic.hasPermission(player)){
-                        plugin.getCosmeticsManager().sendMessage(player, plugin.prefix + plugin.getMessages().getString("already-token"));
+                        Utils.sendMessage(player, plugin.prefix + plugin.getMessages().getString("already-token"));
                         return false;
                     }
                 }else {
                     if (playerData.getCosmeticById(token.getCosmetic()) != null) {
-                        plugin.getCosmeticsManager().sendMessage(player, plugin.prefix + plugin.getMessages().getString("already-token"));
+                        Utils.sendMessage(player, plugin.prefix + plugin.getMessages().getString("already-token"));
                         return false;
                     }
                 }
@@ -1501,17 +1503,17 @@ public class PlayerData {
                 return false;
             }
             if(itemStack.getAmount() < token.getItemStack().getAmount()){
-                plugin.getCosmeticsManager().sendMessage(player, plugin.prefix + plugin.getMessages().getString("insufficient-tokens"));
+                Utils.sendMessage(player, plugin.prefix + plugin.getMessages().getString("insufficient-tokens"));
                 return false;
             }
             if(!cosmetic.getPermission().isEmpty() && plugin.isLuckPerms()){
                 if(cosmetic.hasPermission(player)){
-                    plugin.getCosmeticsManager().sendMessage(player, plugin.prefix + plugin.getMessages().getString("already-token"));
+                    Utils.sendMessage(player, plugin.prefix + plugin.getMessages().getString("already-token"));
                     return false;
                 }
             }else {
                 if (playerData.getCosmeticById(token.getCosmetic()) != null) {
-                    plugin.getCosmeticsManager().sendMessage(player, plugin.prefix + plugin.getMessages().getString("already-token"));
+                    Utils.sendMessage(player, plugin.prefix + plugin.getMessages().getString("already-token"));
                     return false;
                 }
             }
@@ -1665,21 +1667,85 @@ public class PlayerData {
         this.hasInBlackList = hasInBlackList;
     }
 
+    //sync
+    public void loadCosmetics(String loadCosmetics, String loadUseCosmetics) {
+        MagicCosmetics plugin = MagicCosmetics.getInstance();
+        loadCosmetics(loadCosmetics);
+        String[] cosmetics = loadUseCosmetics.split(";");
+        String hat = cosmetics[0];
+        String bag = cosmetics[1];
+        String wStick = cosmetics[2];
+        String balloon = cosmetics[3];
+        String spray = cosmetics[4];
+        //Bukkit.getLogger().info("Cosmetics: " + loadUseCosmetics);
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            setCosmetic(CosmeticType.HAT, getCosmeticById(hat));
+            setCosmetic(CosmeticType.WALKING_STICK, getCosmeticById(wStick));
+            setCosmetic(CosmeticType.BAG, getCosmeticById(bag));
+        });
+        setCosmetic(CosmeticType.BALLOON, getCosmeticById(balloon));
+        setCosmetic(CosmeticType.SPRAY, getCosmeticById(spray));
+    }
+
+    public String getCosmeticsInUse() {
+        return (hat != null ? hat.getId() : "0") + ";" +
+                (bag != null ? bag.getId() : "0") + ";" +
+                (wStick != null ? wStick.getId() : "0") + ";" +
+                (balloon != null ? balloon.getId() : "0") + ";" +
+                (spray != null ? spray.getId() : "0") + ";";
+    }
+    //
+
     //Proxy
+
+    public void sendLoadPlayerData() {
+        ByteArrayDataOutput output = ByteStreams.newDataOutput();
+        output.writeUTF("load_cosmetics"); // the channel could be whatever you want
+        output.writeUTF(getOfflinePlayer().getName());
+        MagicCosmetics plugin = MagicCosmetics.getInstance();
+        plugin.getServer().sendPluginMessage(plugin, "mc:player", output.toByteArray());
+        //plugin.getLogger().info("Send Load Data");
+    }
 
     public void sendSavePlayerData()
     {
-        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-        DataOutputStream dataOutputStream = new DataOutputStream(outputStream);
-        try {
-            dataOutputStream.writeUTF("save_cosmetics"); // the channel could be whatever you want
-            dataOutputStream.writeUTF(getOfflinePlayer().getName());
-            dataOutputStream.writeUTF(saveCosmetics());
-        } catch (IOException e) {
-            throw new RuntimeException(e);
+        MagicCosmetics plugin = MagicCosmetics.getInstance();
+        /*if(plugin.isHuskSync()){
+            plugin.getHuskSync().saveDataToPlayer(this);
+            return;
+        }*/
+        if(!plugin.isProxy()) return;
+        ByteArrayDataOutput output = ByteStreams.newDataOutput();
+        output.writeUTF("save_cosmetics"); // the channel could be whatever you want
+        output.writeUTF(getOfflinePlayer().getName());
+        output.writeUTF(saveCosmetics());
+        output.writeUTF(getCosmeticsInUse());
+        plugin.getServer().sendPluginMessage(plugin, "mc:player", output.toByteArray());
+        //plugin.getLogger().info("Send Save Data");
+    }
+
+    public IRangeManager getRangeManager() {
+        return rangeManager;
+    }
+
+    public void verifyWorldBlackList(MagicCosmetics plugin) {
+        if(getEquippedCount() < 1) return;
+        Player player = getOfflinePlayer().getPlayer();
+        if(player == null) return;
+        World world = player.getWorld();
+        if(plugin.getWorldsBlacklist().contains(world.getName())) {
+            if(isHasInBlackList()) return;
+            setHasInBlackList(true);
+            hideAllCosmetics();
+            PlayerChangeBlacklistEvent callEvent = new PlayerChangeBlacklistEvent(player, isHasInBlackList());
+            plugin.getServer().getPluginManager().callEvent(callEvent);
+            return;
         }
-        getOfflinePlayer().getPlayer().sendPluginMessage( MagicCosmetics.getInstance(), "mc:player", outputStream.toByteArray() );
-        MagicCosmetics.getInstance().getLogger().info("Send Save Data");
+        if(!isHasInBlackList()) return;
+        setHasInBlackList(false);
+        showAllCosmetics();
+        PlayerChangeBlacklistEvent callEvent = new PlayerChangeBlacklistEvent(player, isHasInBlackList());
+        plugin.getServer().getPluginManager().callEvent(callEvent);
     }
 
     //

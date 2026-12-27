@@ -11,6 +11,8 @@ import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Server;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -18,6 +20,7 @@ import org.bukkit.inventory.meta.*;
 import org.bukkit.map.MapPalette;
 import org.bukkit.map.MapView;
 import org.bukkit.profile.PlayerProfile;
+import org.bukkit.util.Vector;
 
 import javax.imageio.ImageIO;
 import java.awt.*;
@@ -36,8 +39,26 @@ public class Utils {
 
     private static final Pattern pattern = Pattern.compile("#[a-fA-F0-9]{6}");
 
+    private static final Random random = new Random();
+
+    public static boolean isNewerThan1206() {
+        return isAtLeast(1, 20, 6);
+    }
+
+    /** Compares by numbers, so it also works with the 26.x versions. */
+    public static boolean isAtLeast(int major, int minor, int patch) {
+        String[] parts = getVersion().split("\\.");
+        int[] wanted = {major, minor, patch};
+        for(int i = 0; i < wanted.length; i++) {
+            int current = i < parts.length ? Integer.parseInt(parts[i]) : 0;
+            if(current != wanted[i]) return current > wanted[i];
+        }
+        return true;
+    }
+
     public static String getVersion(){
-        return Bukkit.getServer().getClass().getPackage().getName().split("\\.")[3];
+        // Only the numbers: forks may add more, e.g. "26.1.2.build.40-stable"
+        return Bukkit.getServer().getBukkitVersion().replaceAll("^(\\d+(?:\\.\\d+)*).*$", "$1");
     }
 
     public static boolean existPluginClass(String className) {
@@ -209,7 +230,7 @@ public class Utils {
     }
 
     public static String ChatColor(String message){
-        if(Bukkit.getVersion().contains("1.16") || Bukkit.getVersion().contains("1.17") || Bukkit.getVersion().contains("1.18") || Bukkit.getVersion().contains("1.19") || Bukkit.getVersion().contains("1.20")){
+        if(isAtLeast(1, 16, 0)){
             Matcher matcher = pattern.matcher(message);
             while(matcher.find()){
                 String color = message.substring(matcher.start(), matcher.end());
@@ -263,6 +284,35 @@ public class Utils {
         int minor = Integer.parseInt(partes[2]);
         int patch = Integer.parseInt(partes[3]);
         return major > 1 || (major == 1 && (minor > 18 || (minor == 18 && patch > 1)));
+    }
+
+    public static void sendMessage(CommandSender sender, String string){
+        if(sender instanceof ConsoleCommandSender){
+            MagicCosmetics.getInstance().getLogger().info(string);
+            return;
+        }
+        if(sender instanceof Player) {
+            Player player = (Player) sender;
+            player.sendMessage(string);
+        }
+    }
+
+    public static Vector getItemDropVelocity(Player player) {
+        float pitch = player.getLocation().getPitch();
+        float yaw = player.getLocation().getYaw();
+
+        float f1 = (float) Math.sin(Math.toRadians(pitch));
+        float f2 = (float) Math.cos(Math.toRadians(pitch));
+        float f3 = (float) Math.sin(Math.toRadians(yaw));
+        float f4 = (float) Math.cos(Math.toRadians(yaw));
+        float f5 = random.nextFloat() * (float) Math.PI * 2;
+        float f6 = 0.02F * random.nextFloat();
+
+        return new Vector(
+                (-f3 * f2 * 0.3F) + Math.cos(f5) * f6,
+                (-f1 * 0.3F + 0.1F + (random.nextFloat() - random.nextFloat()) * 0.1F),
+                (f4 * f2 * 0.3F) + Math.sin(f5) * f6
+        );
     }
 
 }

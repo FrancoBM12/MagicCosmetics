@@ -6,6 +6,7 @@ import com.francobm.magicosmetics.MagicCosmetics;
 import com.francobm.magicosmetics.cache.*;
 import com.francobm.magicosmetics.cache.cosmetics.backpacks.Bag;
 import com.francobm.magicosmetics.cache.inventories.Menu;
+import com.francobm.magicosmetics.cache.inventories.PaginatedMenu;
 import com.francobm.magicosmetics.cache.inventories.menus.*;
 import com.francobm.magicosmetics.cache.items.Items;
 import com.francobm.magicosmetics.database.MySQL;
@@ -35,6 +36,8 @@ import org.bukkit.util.RayTraceResult;
 
 import java.util.*;
 
+import static com.francobm.magicosmetics.utils.Utils.sendMessage;
+
 public class CosmeticsManager {
     private final MagicCosmetics plugin = MagicCosmetics.getInstance();
     private BukkitTask otherCosmetics;
@@ -55,6 +58,8 @@ public class CosmeticsManager {
             zones.set("on_enter.commands", Collections.singletonList("[console] say &aThe %player% has entered the wardrobe"));
         if(!zones.contains("on_exit.commands"))
             zones.set("on_exit.commands", Collections.singletonList("[player] say &cThe %player% has come out of the wardrobe"));
+        if(!messages.contains("world-blacklist"))
+            messages.set("world-blacklist", "&cYou cant use this command in this world!");
         if(!messages.contains("already-all-unlocked")){
             messages.set("already-all-unlocked", "&cThe player already has all the cosmetics unlocked!");
         }
@@ -73,11 +78,12 @@ public class CosmeticsManager {
         if(!messages.contains("exit-color-without-perm")) {
             messages.set("exit-color-without-perm", "&cOne or more cosmetics have colors that you dont have access to, so they have become unequipped!");
         }
-        if(!config.contains("placeholder-api")){
+        if(!config.contains("show-all-cosmetics-in-menu"))
+            config.set("show-all-cosmetics-in-menu", true);
+        if(!config.contains("placeholder-api"))
             config.set("placeholder-api", false);
-        }
         if(!config.contains("luckperms-server"))
-            config.set("luckperms-server", "none");
+            config.set("luckperms-server", "");
         if(!config.contains("main-menu"))
             config.set("main-menu", "hat");
         if(!config.contains("save-data-delay"))
@@ -88,6 +94,9 @@ public class CosmeticsManager {
             config.set("on_execute_cosmetics", "");
         if(!config.contains("worlds-blacklist"))
             config.set("worlds-blacklist", Arrays.asList("test", "test1"));
+        if(!config.contains("proxy")) {
+            config.set("proxy", false);
+        }
         zones.save();
         config.save();
         messages.save();
@@ -114,12 +123,12 @@ public class CosmeticsManager {
                 }
             }, 0L, 1L);
         }
-        if(saveDataTask == null && plugin.saveDataDelay != -1) {
+        /*if(saveDataTask == null && plugin.saveDataDelay != -1) {
             saveDataTask = plugin.getServer().getScheduler().runTaskTimerAsynchronously(plugin, () -> {
                 plugin.getSql().savePlayers();
             }, 20L * plugin.saveDataDelay, 20L * plugin.saveDataDelay);
-        }
-        if(npcTask == null) {
+        }*/
+        if(npcTask == null && !NPC.npcs.isEmpty()) {
             npcTask = plugin.getServer().getScheduler().runTaskTimerAsynchronously(plugin, () -> {
                 if(NPC.npcs.isEmpty()) {
                     npcTask.cancel();
@@ -185,99 +194,8 @@ public class CosmeticsManager {
         plugin.getTokens().reload();
         plugin.getZones().reload();
         plugin.getNPCs().reload();
-        if (plugin.getConfig().getBoolean("MySQL.enabled")) {
-            plugin.setSql(new MySQL());
-        } else {
-            plugin.setSql(new SQLite());
-        }
-        for(BossBar bar : plugin.getBossBar()){
-            bar.removeAll();
-        }
-        plugin.getBossBar().clear();
-        plugin.bossBarColor = BarColor.YELLOW;
-        if(plugin.getConfig().contains("bossbar-color")){
-            try {
-                plugin.bossBarColor = BarColor.valueOf(plugin.getConfig().getString("bossbar-color").toUpperCase());
-            }catch (IllegalArgumentException exception){
-                plugin.getLogger().severe("Bossbar color in config path: bossbar-color Not Valid!");
-            }
-        }
-        plugin.createDefaultSpray();
-        for(String lines : plugin.getMessages().getStringList("bossbar")){
-            if(plugin.isItemsAdder())
-                lines = plugin.getItemsAdder().replaceFontImages(lines);
-            if(plugin.isOraxen())
-                lines = plugin.getOraxen().replaceFontImages(lines);
-            BossBar boss = plugin.getServer().createBossBar(lines, plugin.bossBarColor, BarStyle.SOLID);
-            boss.setVisible(true);
-            plugin.getBossBar().add(boss);
-        }
-        plugin.ava = MagicCosmetics.getInstance().getMessages().getString("edge.available");
-        plugin.unAva = MagicCosmetics.getInstance().getMessages().getString("edge.unavailable");
-        plugin.equip = MagicCosmetics.getInstance().getMessages().getString("edge.equip");
-        if(plugin.isItemsAdder()){
-            plugin.ava = plugin.getItemsAdder().replaceFontImages(plugin.ava);
-            plugin.unAva = plugin.getItemsAdder().replaceFontImages(plugin.unAva);
-            plugin.equip = plugin.getItemsAdder().replaceFontImages(plugin.equip);
-        }
-        if(plugin.isOraxen()){
-            plugin.ava = plugin.getOraxen().replaceFontImages(plugin.ava);
-            plugin.unAva = plugin.getOraxen().replaceFontImages(plugin.unAva);
-            plugin.equip = plugin.getOraxen().replaceFontImages(plugin.equip);
-        }
-        if(plugin.getConfig().contains("permissions")){
-            plugin.setPermissions(plugin.getConfig().getBoolean("permissions"));
-        }
-        if(plugin.getConfig().contains("zones-hide-items")){
-            plugin.setZoneHideItems(plugin.getConfig().getBoolean("zones-hide-items"));
-        }
-        if(plugin.getConfig().contains("spray-key")){
-            try {
-                plugin.setSprayKey(SprayKeys.valueOf(plugin.getConfig().getString("spray-key").toUpperCase()));
-            }catch (IllegalArgumentException exception){
-                plugin.getLogger().severe("Spray key in config path: spray-key Not Valid!");
-            }
-        }
-        if(plugin.getConfig().contains("spray-stay-time")){
-            plugin.setSprayStayTime(plugin.getConfig().getInt("spray-stay-time"));
-        }
-        if(plugin.getConfig().contains("spray-cooldown")){
-            plugin.setSprayCooldown(plugin.getConfig().getInt("spray-cooldown"));
-        }
-        if(plugin.getConfig().contains("placeholder-api")){
-            plugin.setPlaceholders(plugin.getConfig().getBoolean("placeholder-api"));
-        }
-        if(plugin.getConfig().contains("main-menu"))
-            plugin.setMainMenu(plugin.getConfig().getString("main-menu"));
-        plugin.prefix = plugin.getMessages().getString("prefix");
-        plugin.gameMode = null;
-        plugin.balloonRotation = MagicCosmetics.getInstance().getConfig().getDouble("balloons-rotation");
-        if(plugin.getConfig().contains("leave-wardrobe-gamemode")) {
-            try {
-                plugin.gameMode = GameMode.valueOf(plugin.getConfig().getString("leave-wardrobe-gamemode").toUpperCase());
-            }catch (IllegalArgumentException exception){
-                plugin.getLogger().severe("Gamemode in config path: leave-wardrobe-gamemode Not Found!");
-            }
-        }
-        if(plugin.getConfig().contains("bungeecord")){
-            plugin.setBungee(plugin.getConfig().getBoolean("bungeecord"));
-        }
-        plugin.equipMessage = false;
-        if(plugin.getConfig().contains("equip-message")){
-            plugin.equipMessage = plugin.getConfig().getBoolean("equip-message");
-        }
-        plugin.saveDataDelay = 300;
-        if(plugin.getConfig().contains("save-data-delay")){
-            plugin.saveDataDelay = plugin.getConfig().getInt("save-data-delay");
-        }
-        if(plugin.getConfig().contains("luckperms-server"))
-            plugin.setLuckPermsServer(plugin.getConfig().getString("luckperms-server"));
-        if(plugin.getConfig().contains("on_execute_cosmetics"))
-            plugin.setOnExecuteCosmetics(plugin.getConfig().getString("on_execute_cosmetics"));
-        plugin.getZoneActions().getOnEnter().setCommands(plugin.getZones().getStringList("on_enter.commands"));
-        plugin.getZoneActions().getOnExit().setCommands(plugin.getZones().getStringList("on_exit.commands"));
-        plugin.getZoneActions().setEnabled(plugin.getConfig().getBoolean("zones-actions"));
-        plugin.zoneActionsListener();
+        plugin.registerData();
+
         Cosmetic.loadCosmetics();
         Color.loadColors();
         Items.loadItems();
@@ -294,234 +212,6 @@ public class CosmeticsManager {
             return;
         }
         sender.sendMessage(plugin.prefix + plugin.getMessages().getString("reload"));
-    }
-
-    public void saveZone(Player player, String name){
-        if(!player.hasPermission("magicosmetics.zones")){
-            sendMessage(player, plugin.prefix + plugin.getMessages().getString("no-permission"));
-            return;
-        }
-        Zone zone = Zone.getZone(name);
-        if(zone == null){
-            sendMessage(player, plugin.prefix + plugin.getMessages().getString("zone-not-exist"));
-            return;
-        }
-        if(zone.getNpc() == null){
-            sendMessage(player, plugin.prefix + "§cSet the NPC Location!");
-            return;
-        }
-        if(zone.getBalloon() == null){
-            sendMessage(player, plugin.prefix + "§cSet the NPC's Balloon Location!");
-            return;
-        }
-        if(zone.getEnter() == null){
-            sendMessage(player, plugin.prefix + "§cSet the Enter Location!");
-            return;
-        }
-        if(zone.getExit() == null){
-            sendMessage(player, plugin.prefix + "§cSet the Exit Location!");
-            return;
-        }
-        if(zone.getCorn1() == null){
-            sendMessage(player, plugin.prefix + "§cSet the Corn1 Location!");
-            return;
-        }
-        if(zone.getCorn2() == null){
-            sendMessage(player, plugin.prefix + "§cSet the Corn2 Location!");
-            return;
-        }
-        if(zone.getSprayLoc() == null){
-            sendMessage(player, plugin.prefix + "§cSet the Spray Location!");
-            return;
-        }
-        Zone.saveZone(name);
-        sendMessage(player, plugin.prefix + plugin.getMessages().getString("zone-save").replace("%name%", name));
-    }
-
-    public void addZone(Player player, String name){
-        if(!player.hasPermission("magicosmetics.zones")){
-            sendMessage(player, plugin.prefix + plugin.getMessages().getString("no-permission"));
-            return;
-        }
-        if(Zone.getZone(name) != null){
-            sendMessage(player, plugin.prefix + plugin.getMessages().getString("zone-exist"));
-            return;
-        }
-        Zone.addZone(name);
-        sendMessage(player, plugin.prefix + plugin.getMessages().getString("zone-created").replace("%name%", name));
-        giveCorn(player, name);
-    }
-
-    public void removeZone(Player player, String name){
-        if(!player.hasPermission("magicosmetics.zones")){
-            sendMessage(player, plugin.prefix + plugin.getMessages().getString("no-permission"));
-            return;
-        }
-        if(Zone.getZone(name) == null){
-            sendMessage(player, plugin.prefix + plugin.getMessages().getString("zone-not-exist"));
-            return;
-        }
-        Zone.removeZone(name);
-        sendMessage(player, plugin.prefix + plugin.getMessages().getString("zone-removed").replace("%name%", name));
-    }
-
-    public void giveCorn(Player player, String name){
-        if(!player.hasPermission("magicosmetics.zones")){
-            sendMessage(player, plugin.prefix + plugin.getMessages().getString("no-permission"));
-            return;
-        }
-        Zone zone = Zone.getZone(name);
-        if(zone == null){
-            sendMessage(player, plugin.prefix + plugin.getMessages().getString("zone-not-exist"));
-            return;
-        }
-        zone.giveCorns(player);
-        sendMessage(player, plugin.prefix + plugin.getMessages().getString("give-corns"));
-    }
-
-    public void setSpray(Player player, String name){
-        if(!player.hasPermission("magicosmetics.zones")){
-            sendMessage(player, plugin.prefix + plugin.getMessages().getString("no-permission"));
-            return;
-        }
-        Zone zone = Zone.getZone(name);
-        if(zone == null){
-            sendMessage(player, plugin.prefix + plugin.getMessages().getString("zone-not-exist"));
-            return;
-        }
-        Location location = player.getEyeLocation();
-        RayTraceResult result = location.getWorld().rayTrace(location, location.getDirection(), 10, FluidCollisionMode.ALWAYS, false, 1, (entity) -> false);
-        if(result == null) return;
-        if(result.getHitEntity() != null && result.getHitEntity().getType() == EntityType.ITEM_FRAME) return;
-        final int rotation;
-        if(result.getHitBlockFace() == BlockFace.UP || result.getHitBlockFace() == BlockFace.DOWN) {
-            rotation = Utils.getRotation(player.getLocation().getYaw(), false) * 45;
-        } else {
-            rotation = 0;
-        }
-        Location loc = result.getHitBlock().getRelative(result.getHitBlockFace()).getLocation();
-        zone.setSprayLoc(loc);
-        zone.setSprayFace(result.getHitBlockFace());
-        zone.setRotation(rotation);
-        sendMessage(player, plugin.prefix + plugin.getMessages().getString("set-spray").replace("%name%", zone.getName()));
-    }
-
-    public void setBalloonNPC(Player player, String name){
-        if(!player.hasPermission("magicosmetics.zones")){
-            sendMessage(player, plugin.prefix + plugin.getMessages().getString("no-permission"));
-            return;
-        }
-        Zone zone = Zone.getZone(name);
-        if(zone == null){
-            sendMessage(player, plugin.prefix + plugin.getMessages().getString("zone-not-exist"));
-            return;
-        }
-        zone.setBalloon(player.getLocation());
-        sendMessage(player, plugin.prefix + plugin.getMessages().getString("set-balloon").replace("%name%", zone.getName()));
-    }
-
-    public void setZoneNPC(Player player, String name){
-        if(!player.hasPermission("magicosmetics.zones")){
-            sendMessage(player, plugin.prefix + plugin.getMessages().getString("no-permission"));
-            return;
-        }
-        Zone zone = Zone.getZone(name);
-        if(zone == null){
-            sendMessage(player, plugin.prefix + plugin.getMessages().getString("zone-not-exist"));
-            return;
-        }
-        zone.setNpc(player.getLocation());
-        sendMessage(player, plugin.prefix + plugin.getMessages().getString("set-npc").replace("%name%", zone.getName()));
-    }
-
-    public void setZoneEnter(Player player, String name){
-        if(!player.hasPermission("magicosmetics.zones")){
-            sendMessage(player, plugin.prefix + plugin.getMessages().getString("no-permission"));
-            return;
-        }
-        Zone zone = Zone.getZone(name);
-        if(zone == null){
-            sendMessage(player, plugin.prefix + plugin.getMessages().getString("zone-not-exist"));
-            return;
-        }
-        zone.setEnter(player.getLocation().clone());
-        sendMessage(player, plugin.prefix + plugin.getMessages().getString("set-enter").replace("%name%", zone.getName()));
-    }
-
-    public void setZoneExit(Player player, String name){
-        if(!player.hasPermission("magicosmetics.zones")){
-            sendMessage(player, plugin.prefix + plugin.getMessages().getString("no-permission"));
-            return;
-        }
-        Zone zone = Zone.getZone(name);
-        if(zone == null){
-            sendMessage(player, plugin.prefix + plugin.getMessages().getString("zone-not-exist"));
-            return;
-        }
-        zone.setExit(player.getLocation());
-        sendMessage(player, plugin.prefix + plugin.getMessages().getString("set-exit").replace("%name%", zone.getName()));
-    }
-
-    public void disableZone(Player player, String name){
-        if(!player.hasPermission("magicosmetics.zones")){
-            sendMessage(player, plugin.prefix + plugin.getMessages().getString("no-permission"));
-            return;
-        }
-        Zone zone = Zone.getZone(name);
-        if(zone == null){
-            sendMessage(player, plugin.prefix + plugin.getMessages().getString("zone-not-exist"));
-            return;
-        }
-        zone.setActive(false);
-        sendMessage(player, plugin.prefix + plugin.getMessages().getString("zone-disable").replace("%name%", name));
-    }
-
-    public void enableZone(Player player, String name){
-        if(!player.hasPermission("magicosmetics.zones")){
-            sendMessage(player, plugin.prefix + plugin.getMessages().getString("no-permission"));
-            return;
-        }
-        Zone zone = Zone.getZone(name);
-        if(zone == null){
-            sendMessage(player, plugin.prefix + plugin.getMessages().getString("zone-not-exist"));
-            return;
-        }
-        if(zone.getNpc() == null){
-            sendMessage(player, plugin.prefix + "§cSet the NPC Location!");
-            return;
-        }
-        if(zone.getBalloon() == null){
-            sendMessage(player, plugin.prefix + "§cSet the NPC's Balloon Location!");
-            return;
-        }
-        if(zone.getEnter() == null){
-            sendMessage(player, plugin.prefix + "§cSet the Enter Location!");
-            return;
-        }
-        if(zone.getExit() == null){
-            sendMessage(player, plugin.prefix + "§cSet the Exit Location!");
-            return;
-        }
-        if(zone.getCorn1() == null){
-            sendMessage(player, plugin.prefix + "§cSet the Corn1 Location!");
-            return;
-        }
-        if(zone.getCorn2() == null){
-            sendMessage(player, plugin.prefix + "§cSet the Corn2 Location!");
-            return;
-        }
-        if(zone.getSprayLoc() == null){
-            sendMessage(player, plugin.prefix + "§cSet the Spray Location!");
-            return;
-        }
-        if(plugin.getUser() == null) return;
-        zone.setActive(true);
-        sendMessage(player, plugin.prefix + plugin.getMessages().getString("zone-enable").replace("%name%", name));
-    }
-
-    public void exitZone(Player player){
-        PlayerData playerData = PlayerData.getPlayer(player);
-        playerData.exitZone();
     }
 
     public void changeCosmetic(Player player, String cosmeticId, TokenType tokenType){
@@ -545,6 +235,7 @@ public class CosmeticsManager {
             for(String msg : plugin.getMessages().getStringList("change-token-to-cosmetic")){
                 sendMessage(player, msg);
             }
+            playerData.sendSavePlayerData();
             return;
         }
         Cosmetic cosmetic = Cosmetic.getCloneCosmetic(cosmeticId);
@@ -556,6 +247,7 @@ public class CosmeticsManager {
         for(String msg : plugin.getMessages().getStringList("change-token-to-cosmetic")){
             sendMessage(player, msg);
         }
+        playerData.sendSavePlayerData();
     }
 
     public void addAllCosmetics(CommandSender sender, Player target){
@@ -582,6 +274,7 @@ public class CosmeticsManager {
             if(playerData.hasCosmeticById(id)) continue;
             playerData.addCosmetic(cosmetic);
         }
+        playerData.sendSavePlayerData();
         sendMessage(sender, plugin.prefix + plugin.getMessages().getString("add-all-cosmetic"));
     }
 
@@ -602,6 +295,7 @@ public class CosmeticsManager {
             return;
         }
         playerData.addCosmetic(cosmetic);
+        playerData.sendSavePlayerData();
         sendMessage(sender, plugin.prefix + plugin.getMessages().getString("add-cosmetic"));
     }
 
@@ -625,6 +319,7 @@ public class CosmeticsManager {
             return;
         }
         playerData.removeCosmetic(cosmeticId);
+        playerData.sendSavePlayerData();
         sendMessage(sender, plugin.prefix + plugin.getMessages().getString("remove-cosmetic"));
     }
 
@@ -652,6 +347,7 @@ public class CosmeticsManager {
             if(!playerData.hasCosmeticById(id)) continue;
             playerData.removeCosmetic(cosmetic.getId());
         }
+        playerData.sendSavePlayerData();
         sendMessage(sender, plugin.prefix + plugin.getMessages().getString("remove-all-cosmetic"));
     }
 
@@ -708,65 +404,42 @@ public class CosmeticsManager {
     public void equipCosmetic(Player player, Cosmetic cosmetic, String colorHex){
         PlayerData playerData = PlayerData.getPlayer(player);
         if(plugin.getUser() == null) return;
-        if(plugin.isPermissions()){
-            for(Cosmetic cos : Cosmetic.cosmetics.values()){
-                if(!cosmetic.hasPermission(player)) continue;
-                if(!cos.getId().equalsIgnoreCase(cosmetic.getId())) continue;
-                Cosmetic equip = playerData.getEquip(cosmetic.getCosmeticType());
-                if(equip == null){
-                    CosmeticEquipEvent event = new CosmeticEquipEvent(player, cosmetic);
-                    MagicCosmetics.getInstance().getServer().getPluginManager().callEvent(event);
-                    if(event.isCancelled()) return;
-                }else{
-                    CosmeticChangeEquipEvent event = new CosmeticChangeEquipEvent(player, equip, cosmetic);
-                    MagicCosmetics.getInstance().getServer().getPluginManager().callEvent(event);
-                    if(event.isCancelled()) return;
-                }
-                if(colorHex != null){
-                    org.bukkit.Color color = Utils.hex2Rgb(colorHex);
-                    cosmetic.setColor(color);
-                }
-                playerData.setCosmetic(cosmetic);
-                if(plugin.equipMessage) {
-                    for(String msg : plugin.getMessages().getStringList("use-cosmetic")) {
-                        player.sendMessage(msg.replace("%id%", cosmetic.getId()).replace("%name%", cosmetic.getName()));
-                    }
-                    //sendMessage(player, plugin.prefix + plugin.getMessages().getString("use-cosmetic").replace("%id%", cosmetic.getId()).replace("%name%", cosmetic.getName()));
-                }
-                return;
-            }
+        if(!playerData.hasCosmeticById(cosmetic.getId())){
             for(String msg : plugin.getMessages().getStringList("not-have-cosmetic")) {
                 player.sendMessage(msg);
             }
-            //sendMessage(player, plugin.prefix + plugin.getMessages().getString("not-have-cosmetic"));
             return;
         }
-        for(Cosmetic cos : playerData.getCosmetics().values()){
-            if(!cos.getId().equalsIgnoreCase(cosmetic.getId())) continue;
-            Cosmetic equip = playerData.getEquip(cosmetic.getCosmeticType());
-            if(equip == null){
-                CosmeticEquipEvent event = new CosmeticEquipEvent(player, cosmetic);
-                MagicCosmetics.getInstance().getServer().getPluginManager().callEvent(event);
-                if(event.isCancelled()) return;
-            }else{
-                CosmeticChangeEquipEvent event = new CosmeticChangeEquipEvent(player, equip, cosmetic);
-                MagicCosmetics.getInstance().getServer().getPluginManager().callEvent(event);
-                if(event.isCancelled()) return;
-            }
-            if(colorHex != null){
-                org.bukkit.Color color = Utils.hex2Rgb(colorHex);
-                cosmetic.setColor(color);
-            }
-            playerData.setCosmetic(cosmetic);
-            if(plugin.equipMessage) {
-                sendMessage(player, plugin.prefix + plugin.getMessages().getString("use-cosmetic").replace("%id%", cosmetic.getId()).replace("%name%", cosmetic.getName()));
-            }
-            return;
+        Cosmetic equip = playerData.getEquip(cosmetic.getCosmeticType());
+        if(equip == null){
+            CosmeticEquipEvent event = new CosmeticEquipEvent(player, cosmetic);
+            MagicCosmetics.getInstance().getServer().getPluginManager().callEvent(event);
+            if(event.isCancelled()) return;
+        }else{
+            CosmeticChangeEquipEvent event = new CosmeticChangeEquipEvent(player, equip, cosmetic);
+            MagicCosmetics.getInstance().getServer().getPluginManager().callEvent(event);
+            if(event.isCancelled()) return;
         }
-        sendMessage(player, plugin.prefix + plugin.getMessages().getString("not-have-cosmetic"));
+        if(colorHex != null){
+            org.bukkit.Color color = Utils.hex2Rgb(colorHex);
+            cosmetic.setColor(color);
+        }
+        playerData.setCosmetic(cosmetic);
+        if(plugin.equipMessage) {
+            for(String msg : plugin.getMessages().getStringList("use-cosmetic")) {
+                player.sendMessage(msg.replace("%id%", cosmetic.getId()).replace("%name%", cosmetic.getName()));
+            }
+            //sendMessage(player, plugin.prefix + plugin.getMessages().getString("use-cosmetic").replace("%id%", cosmetic.getId()).replace("%name%", cosmetic.getName()));
+        }
+        playerData.sendSavePlayerData();
+        //sendMessage(player, plugin.prefix + plugin.getMessages().getString("not-have-cosmetic"));
     }
 
     public void equipCosmetic(Player player, String id, String colorHex, boolean force){
+        if(plugin.getWorldsBlacklist().contains(player.getWorld().getName())) {
+            Utils.sendMessage(player,plugin.prefix + plugin.getMessages().getString("world-blacklist"));
+            return;
+        }
         PlayerData playerData = PlayerData.getPlayer(player);
         if(plugin.getUser() == null) return;
         if(force){
@@ -790,61 +463,39 @@ public class CosmeticsManager {
                 sendMessage(player, plugin.prefix + plugin.getMessages().getString("use-cosmetic").replace("%id%", id).replace("%name%", cosmetic.getName()));
             }
         }
-        if(plugin.isPermissions()){
-            Cosmetic cosmetic = Cosmetic.getCloneCosmetic(id);
-            if(cosmetic == null) {
-                for(String msg : plugin.getMessages().getStringList("cosmetic-notfound")) {
-                    player.sendMessage(msg);
-                }
-                //sendMessage(player, plugin.prefix + plugin.getMessages().getString("cosmetic-notfound"));
-                return;
-            }
-            if(!cosmetic.hasPermission(player)) return;
-            Cosmetic equip = playerData.getEquip(cosmetic.getCosmeticType());
-            if(equip == null){
-                CosmeticEquipEvent event = new CosmeticEquipEvent(player, cosmetic);
-                MagicCosmetics.getInstance().getServer().getPluginManager().callEvent(event);
-                if(event.isCancelled()) return;
-            }else{
-                CosmeticChangeEquipEvent event = new CosmeticChangeEquipEvent(player, equip, cosmetic);
-                MagicCosmetics.getInstance().getServer().getPluginManager().callEvent(event);
-                if(event.isCancelled()) return;
-            }
-            if(colorHex != null){
-                org.bukkit.Color color = Utils.hex2Rgb(colorHex);
-                cosmetic.setColor(color);
-            }
-            playerData.setCosmetic(cosmetic);
-            if(plugin.equipMessage) {
-                sendMessage(player, plugin.prefix + plugin.getMessages().getString("use-cosmetic").replace("%id%", id).replace("%name%", cosmetic.getName()));
+        if(!playerData.hasCosmeticById(id) && !force) {
+            for(String msg : plugin.getMessages().getStringList("not-have-cosmetic")) {
+                player.sendMessage(msg);
             }
             return;
         }
-        for(Cosmetic cosmetic : playerData.getCosmetics().values()){
-            if(!cosmetic.getId().equalsIgnoreCase(id)) continue;
-            Cosmetic equip = playerData.getEquip(cosmetic.getCosmeticType());
-            if(equip == null){
-                CosmeticEquipEvent event = new CosmeticEquipEvent(player, cosmetic);
-                MagicCosmetics.getInstance().getServer().getPluginManager().callEvent(event);
-                if(event.isCancelled()) return;
-            }else{
-                CosmeticChangeEquipEvent event = new CosmeticChangeEquipEvent(player, equip, cosmetic);
-                MagicCosmetics.getInstance().getServer().getPluginManager().callEvent(event);
-                if(event.isCancelled()) return;
+        Cosmetic cosmetic = plugin.isPermissions() || force ? Cosmetic.getCloneCosmetic(id) : playerData.getCosmeticById(id);
+        if(cosmetic == null) {
+            for(String msg : plugin.getMessages().getStringList("cosmetic-notfound")) {
+                player.sendMessage(msg);
             }
-            if(colorHex != null){
-                org.bukkit.Color color = Utils.hex2Rgb(colorHex);
-                cosmetic.setColor(color);
-            }
-            playerData.setCosmetic(cosmetic);
-            if(plugin.equipMessage) {
-                sendMessage(player, plugin.prefix + plugin.getMessages().getString("use-cosmetic").replace("%id%", id).replace("%name%", cosmetic.getName()));
-            }
+            //sendMessage(player, plugin.prefix + plugin.getMessages().getString("cosmetic-notfound"));
             return;
         }
-        for(String msg : plugin.getMessages().getStringList("not-have-cosmetic")) {
-            player.sendMessage(msg);
+        Cosmetic equip = playerData.getEquip(cosmetic.getCosmeticType());
+        if(equip == null){
+            CosmeticEquipEvent event = new CosmeticEquipEvent(player, cosmetic);
+            MagicCosmetics.getInstance().getServer().getPluginManager().callEvent(event);
+            if(event.isCancelled()) return;
+        }else{
+            CosmeticChangeEquipEvent event = new CosmeticChangeEquipEvent(player, equip, cosmetic);
+            MagicCosmetics.getInstance().getServer().getPluginManager().callEvent(event);
+            if(event.isCancelled()) return;
         }
+        if(colorHex != null){
+            org.bukkit.Color color = Utils.hex2Rgb(colorHex);
+            cosmetic.setColor(color);
+        }
+        playerData.setCosmetic(cosmetic);
+        if(plugin.equipMessage) {
+            sendMessage(player, plugin.prefix + plugin.getMessages().getString("use-cosmetic").replace("%id%", id).replace("%name%", cosmetic.getName()));
+        }
+        playerData.sendSavePlayerData();
         //sendMessage(player, plugin.prefix + plugin.getMessages().getString("not-have-cosmetic"));
     }
 
@@ -876,6 +527,10 @@ public class CosmeticsManager {
     }
 
     public void openMenu(Player player, String id){
+        if(plugin.getWorldsBlacklist().contains(player.getWorld().getName())) {
+            Utils.sendMessage(player,plugin.prefix + plugin.getMessages().getString("world-blacklist"));
+            return;
+        }
         PlayerData playerData = PlayerData.getPlayer(player);
         Menu menu = Menu.inventories.get(id);
         if(menu == null){
@@ -885,25 +540,26 @@ public class CosmeticsManager {
         if(plugin.getUser() == null) return;
         if(!menu.getPermission().isEmpty()){
             if(!player.hasPermission(menu.getPermission())){
-                MagicCosmetics.getInstance().getCosmeticsManager().sendMessage(player, plugin.prefix + plugin.getMessages().getString("no-permission"));
+                sendMessage(player, plugin.prefix + plugin.getMessages().getString("no-permission"));
                 return;
             }
         }
+        PaginatedMenu paginatedMenu = null;
         switch (menu.getContentMenu().getInventoryType()){
             case HAT:
-                new HatMenu(playerData, menu).open();
+                paginatedMenu = new HatMenu(playerData, menu);
                 break;
             case BAG:
-                new BagMenu(playerData, menu).open();
+                paginatedMenu = new BagMenu(playerData, menu);
                 break;
             case WALKING_STICK:
-                new WStickMenu(playerData, menu).open();
+                paginatedMenu = new WStickMenu(playerData, menu);
                 break;
             case BALLOON:
-                new BalloonMenu(playerData, menu).open();
+                paginatedMenu = new BalloonMenu(playerData, menu);
                 break;
             case SPRAY:
-                new SprayMenu(playerData, menu).open();
+                paginatedMenu = new SprayMenu(playerData, menu);
                 break;
             case FREE:
                 new FreeMenu(playerData, menu).open();
@@ -916,6 +572,9 @@ public class CosmeticsManager {
                 ((TokenMenu)menu).getClone(playerData).open();
                 break;
         }
+        if(paginatedMenu == null) return;
+        paginatedMenu.setShowAllCosmeticsInMenu(plugin.isShowAllCosmeticsInMenu());
+        paginatedMenu.open();
     }
 
     public void openMenuColor(Player player, String id, Color color, Cosmetic cosmetic){
@@ -978,6 +637,7 @@ public class CosmeticsManager {
         if(event.isCancelled()) return;
         playerData.removePreviewEquip(equip.getId());
         playerData.removeEquip(equip.getId());
+        playerData.sendSavePlayerData();
     }
 
     public void unSetCosmetic(Player player, String cosmeticId){
@@ -990,50 +650,7 @@ public class CosmeticsManager {
         if(event.isCancelled()) return;
         playerData.removePreviewEquip(cosmeticId);
         playerData.removeEquip(cosmeticId);
-    }
-
-    public void unEquip(Player player, String type){
-        CosmeticType cosmeticType;
-        try{
-            cosmeticType = CosmeticType.valueOf(type.toUpperCase());
-            MagicAPI.UnEquipCosmetic(player, cosmeticType);
-        }catch (IllegalArgumentException e){
-            sendMessage(player, "");
-        }
-    }
-
-    public void unEquipAll(CommandSender sender, Player player){
-        if(!sender.hasPermission("magicosmetics.equip")){
-            sendMessage(player, plugin.prefix + plugin.getMessages().getString("no-permission"));
-            return;
-        }
-        PlayerData playerData = PlayerData.getPlayer(player);
-        if(plugin.getUser() == null) return;
-        for(Cosmetic cosmetic : playerData.cosmeticsInUse()){
-            if(cosmetic == null) continue;
-            CosmeticUnEquipEvent event = new CosmeticUnEquipEvent(player, cosmetic);
-            MagicCosmetics.getInstance().getServer().getPluginManager().callEvent(event);
-            if(event.isCancelled()) continue;
-            playerData.removePreviewEquip(cosmetic.getId());
-            playerData.removeEquip(cosmetic.getId());
-        }
-    }
-
-    public void unEquipAll(Player player){
-        if(!player.hasPermission("magicosmetics.equip")){
-            sendMessage(player, plugin.prefix + plugin.getMessages().getString("no-permission"));
-            return;
-        }
-        PlayerData playerData = PlayerData.getPlayer(player);
-        if(plugin.getUser() == null) return;
-        for(Cosmetic cosmetic : playerData.cosmeticsInUse()){
-            if(cosmetic == null) continue;
-            CosmeticUnEquipEvent event = new CosmeticUnEquipEvent(player, cosmetic);
-            MagicCosmetics.getInstance().getServer().getPluginManager().callEvent(event);
-            if(event.isCancelled()) continue;
-            playerData.removePreviewEquip(cosmetic.getId());
-            playerData.removeEquip(cosmetic.getId());
-        }
+        playerData.sendSavePlayerData();
     }
 
     public boolean unUseCosmetic(Player player, String cosmeticId){
@@ -1056,7 +673,44 @@ public class CosmeticsManager {
         for(String msg : plugin.getMessages().getStringList("change-cosmetic-to-token")){
             sendMessage(player, msg);
         }
+        playerData.sendSavePlayerData();
         return true;
+    }
+
+    public void unEquipAll(CommandSender sender, Player player){
+        if(!sender.hasPermission("magicosmetics.equip")){
+            sendMessage(player, plugin.prefix + plugin.getMessages().getString("no-permission"));
+            return;
+        }
+        PlayerData playerData = PlayerData.getPlayer(player);
+        if(plugin.getUser() == null) return;
+        for(Cosmetic cosmetic : playerData.cosmeticsInUse()){
+            if(cosmetic == null) continue;
+            CosmeticUnEquipEvent event = new CosmeticUnEquipEvent(player, cosmetic);
+            MagicCosmetics.getInstance().getServer().getPluginManager().callEvent(event);
+            if(event.isCancelled()) continue;
+            playerData.removePreviewEquip(cosmetic.getId());
+            playerData.removeEquip(cosmetic.getId());
+        }
+        playerData.sendSavePlayerData();
+    }
+
+    public void unEquipAll(Player player){
+        if(!player.hasPermission("magicosmetics.equip")){
+            sendMessage(player, plugin.prefix + plugin.getMessages().getString("no-permission"));
+            return;
+        }
+        PlayerData playerData = PlayerData.getPlayer(player);
+        if(plugin.getUser() == null) return;
+        for(Cosmetic cosmetic : playerData.cosmeticsInUse()){
+            if(cosmetic == null) continue;
+            CosmeticUnEquipEvent event = new CosmeticUnEquipEvent(player, cosmetic);
+            MagicCosmetics.getInstance().getServer().getPluginManager().callEvent(event);
+            if(event.isCancelled()) continue;
+            playerData.removePreviewEquip(cosmetic.getId());
+            playerData.removeEquip(cosmetic.getId());
+        }
+        playerData.sendSavePlayerData();
     }
 
     public void hideSelfCosmetic(Player player, CosmeticType cosmeticType){
@@ -1074,16 +728,6 @@ public class CosmeticsManager {
 
     public boolean hasPermission(CommandSender sender, String permission){
         return sender.hasPermission("magicosmetics.*") || sender.hasPermission(permission);
-    }
-
-    public void sendMessage(CommandSender sender, String string){
-        if(sender instanceof ConsoleCommandSender){
-            plugin.getLogger().info(string);
-        }
-        if(sender instanceof Player) {
-            Player player = (Player) sender;
-            player.sendMessage(string);
-        }
     }
 
 }

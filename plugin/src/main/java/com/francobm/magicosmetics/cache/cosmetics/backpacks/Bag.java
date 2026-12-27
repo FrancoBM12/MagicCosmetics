@@ -24,9 +24,11 @@ public class Bag extends Cosmetic {
     private boolean spectator = false;
     private double distance;
     private float height;
+    private boolean isDisplay;
 
-    public Bag(String id, String name, ItemStack itemStack, int modelData, ItemStack bagForMe, boolean colored, double space, CosmeticType cosmeticType, Color color, double distance, String permission, boolean texture, boolean hideMenu, float height, boolean useEmote, BackPackEngine backPackEngine, NamespacedKey namespacedKey) {
+    public Bag(String id, String name, ItemStack itemStack, int modelData, ItemStack bagForMe, boolean colored, double space, CosmeticType cosmeticType, Color color, double distance, String permission, boolean texture, boolean hideMenu, float height, boolean useEmote, BackPackEngine backPackEngine, NamespacedKey namespacedKey, boolean isDisplay) {
         super(id, name, itemStack, modelData, colored, cosmeticType, color, permission, texture, hideMenu, useEmote, namespacedKey);
+        this.isDisplay = isDisplay;
         this.bagForMe = bagForMe;
         this.space = space;
         this.distance = distance;
@@ -54,7 +56,7 @@ public class Bag extends Cosmetic {
         if(backPackEngine != null){
             if(backPackEngine.getBackPackUniqueId() == null) {
                 if(entity.isDead()) return;
-                clear();
+                remove();
                 backPackEngine.spawnModel(entity);
                 if (isColored()) {
                     backPackEngine.tintModel(entity, getColor());
@@ -64,10 +66,10 @@ public class Bag extends Cosmetic {
         }
         if(bag2 == null){
             if(entity.isDead()) {
-                clear();
+                remove();
                 return;
             }
-            clear();
+            remove();
             bag2 = MagicCosmetics.getInstance().getVersion().createEntityBag(entity, distance);
             bag2.spawnBag();
             //
@@ -81,8 +83,8 @@ public class Bag extends Cosmetic {
     public void lendToEntity() {
         if(bag1 == null){
             if(lendEntity.isDead()) return;
-            clear();
-            bag1 = MagicCosmetics.getInstance().getVersion().createPlayerBag(player, getDistance(), height, getItemColor(player), getBagForMe() != null ? getItemColorForMe(player) : null);
+            remove();
+            bag1 = MagicCosmetics.getInstance().getVersion().createPlayerBag(player, getDistance(), height, getItemColor(player), getBagForMe() != null ? getItemColorForMe(player) : null, isDisplay);
             bag1.setLendEntityId(lendEntity.getEntityId());
             if(hide){
                 hideSelf(false);
@@ -91,12 +93,6 @@ public class Bag extends Cosmetic {
         bag1.addPassenger(true);
         bag1.lookEntity(lendEntity.getLocation().getYaw(), lendEntity.getLocation().getPitch(), true);
         bag1.spawn(true);
-        if (lendEntity.getLocation().getPitch() >= space && space != 0) {
-            if(bag1.getViewers().contains(player.getUniqueId())) {
-                bag1.remove(player);
-            }
-            return;
-        }
         if(hide) return;
         bag1.spawnSelf(player);
         bag1.lookEntity(lendEntity.getLocation().getYaw(), lendEntity.getLocation().getPitch(), false);
@@ -125,20 +121,20 @@ public class Bag extends Cosmetic {
     }
 
     @Override
-    public void active() {
+    public void update() {
         if(lendEntity != null){
             lendToEntity();
             return;
         }
         if(isHideCosmetic()) {
-            clear();
+            remove();
             return;
         }
         if(backPackEngine != null){
             if(backPackEngine.getBackPackUniqueId() == null) {
                 if(player.isDead()) return;
                 if(player.getGameMode() == GameMode.SPECTATOR) return;
-                clear();
+                remove();
                 backPackEngine.spawnModel(player);
 
                 if (isColored()) {
@@ -151,29 +147,27 @@ public class Bag extends Cosmetic {
             if(player.isDead()) return;
             if(player.getGameMode() == GameMode.SPECTATOR) return;
 
-            clear();
-            bag1 = MagicCosmetics.getInstance().getVersion().createPlayerBag(player, getDistance(), height, getItemColor(player), getBagForMe() != null ? getItemColorForMe(player) : null);
+            remove();
+            bag1 = MagicCosmetics.getInstance().getVersion().createPlayerBag(player, getDistance(), height, getItemColor(player), getBagForMe() != null ? getItemColorForMe(player) : null, isDisplay);
             if(hide){
                 hideSelf(false);
             }
-            //
+            bag1.spawn(false);
+        }
+        if(player.getLocation().getPitch() >= space && space != 0) {
+            if(!bag1.getHideViewers().contains(player.getUniqueId()))
+                bag1.addHideViewer(player);
+        }else {
+            if(bag1.getHideViewers().contains(player.getUniqueId()))
+                bag1.removeHideViewer(player);
         }
         //bag1.addPassenger(true);
         //bag1.lookEntity(player.getLocation().getYaw(), player.getLocation().getPitch(), true);
-        bag1.spawn(true);
-        if (player.getLocation().getPitch() >= space && space != 0) {
-            if(bag1.getViewers().contains(player.getUniqueId())) {
-                bag1.remove(player);
-            }
-            return;
-        }
-        if(hide) return;
-        bag1.spawnSelf(player);
-        bag1.lookEntity(player.getLocation().getYaw(), player.getLocation().getPitch(), false);
+        bag1.lookEntity(player.getLocation().getYaw(), player.getLocation().getPitch(), true);
     }
 
     @Override
-    public void clear() {
+    public void remove() {
         if(backPackEngine != null) {
             backPackEngine.remove();
         }
@@ -272,12 +266,6 @@ public class Bag extends Cosmetic {
         if(change) {
             hide();
         }
-        if(hide){
-            if(!bag1.getViewers().contains(player.getUniqueId())) return;
-            bag1.remove(player);
-            return;
-        }
-        if(bag1.getViewers().contains(player.getUniqueId())) return;
         bag1.spawnSelf(player);
     }
 
@@ -311,5 +299,34 @@ public class Bag extends Cosmetic {
 
     public BackPackEngine getBackPackEngine() {
         return backPackEngine;
+    }
+
+    @Override
+    public void spawn(Player player) {
+        if(bag1 != null) {
+            bag1.spawn(player);
+        }
+        if(bag2 != null) {
+            bag2.spawnBag(player);
+        }
+    }
+
+    @Override
+    public void despawn(Player player) {
+        if(bag1 != null) {
+            bag1.remove(player);
+        }
+        if(bag2 != null) {
+            bag2.remove(player);
+        }
+    }
+
+    public int getBackpackId() {
+        if(bag1 == null) return -1;
+        return bag1.getBackpackId();
+    }
+
+    public boolean isDisplay() {
+        return isDisplay;
     }
 }

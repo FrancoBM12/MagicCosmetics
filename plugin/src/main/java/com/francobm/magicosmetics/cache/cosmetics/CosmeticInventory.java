@@ -13,4 +13,10 @@ public interface CosmeticInventory {
     void setCurrentItemSaved(ItemStack currentItemSaved);
 
     boolean isOverlaps();
+
+    void dropItem(boolean all);
+
+    ItemStack getEquipment();
+
+    void forceRemove();
 }

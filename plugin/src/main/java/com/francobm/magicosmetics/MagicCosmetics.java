@@ -14,10 +14,13 @@ import com.francobm.magicosmetics.files.FileCreator;
 import com.francobm.magicosmetics.listeners.*;
 import com.francobm.magicosmetics.loaders.NPCsLoader;
 import com.francobm.magicosmetics.managers.CosmeticsManager;
-import com.francobm.magicosmetics.nms.Version.Version;
+import com.francobm.magicosmetics.managers.ZonesManager;
+import com.francobm.magicosmetics.nms.version.Version;
 import com.francobm.magicosmetics.nms.v1_17_R1.VersionHandler;
 import com.francobm.magicosmetics.provider.*;
 import com.francobm.magicosmetics.provider.citizens.Citizens;
+import com.francobm.magicosmetics.provider.husksync.HuskSync;
+import com.francobm.magicosmetics.provider.mpdb.MysqlPlayerDataBridge;
 import com.francobm.magicosmetics.provider.znpcplus.ZNPCsPlus;
 import com.francobm.magicosmetics.utils.MathUtils;
 import com.francobm.magicosmetics.utils.Utils;
@@ -39,6 +42,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class MagicCosmetics extends JavaPlugin {
+
     private static MagicCosmetics instance;
     private FileCreator config;
     private FileCreator messages;
@@ -49,15 +53,18 @@ public final class MagicCosmetics extends JavaPlugin {
     private FileCreator sounds;
     private FileCreator npcs;
     private NPCsLoader NPCsLoader;
+
     private SQL sql;
     public String prefix;
-    public CosmeticsManager cosmeticsManager;
+
+    private CosmeticsManager cosmeticsManager;
+    private ZonesManager zonesManager;
+
     private Version version;
     public boolean wkasdwk;
     private List<BossBar> bossBar;
     public ModelEngine modelEngine;
-    public ItemsAdder itemsAdder;
-    public Oraxen oraxen;
+    public ResourcePlugin resourcePlugin;
     private User user;
     public PlaceholderAPI placeholderAPI;
     public GameMode gameMode = null;
@@ -69,7 +76,6 @@ public final class MagicCosmetics extends JavaPlugin {
     public String equip = "";
     public BarColor bossBarColor = BarColor.YELLOW;
     public double balloonRotation = 0;
-    private boolean bungee = false;
     private boolean permissions = false;
     private boolean zoneHideItems = true;
     private SprayKeys sprayKey;
@@ -86,7 +92,10 @@ public final class MagicCosmetics extends JavaPlugin {
     private MagicGestures magicGestures;
     private List<String> worldsBlacklist;
     private WorldGuard worldGuard;
+    private HuskSync huskSync;
+    private MysqlPlayerDataBridge mpdb;
     private boolean proxy;
+    private boolean showAllCosmeticsInMenu;
 
     @Override
     public void onLoad() {
@@ -99,38 +108,82 @@ public final class MagicCosmetics extends JavaPlugin {
         // Plugin startup logic
         instance = this;
         switch (Utils.getVersion()){
-            case "v1_16_R3":
+            case "1.16.5":
                 version = new com.francobm.magicosmetics.nms.v1_16_R3.VersionHandler();
                 break;
-            case "v1_17_R1":
+            case "1.17.1":
                 version = new VersionHandler();
                 break;
-            case "v1_18_R1":
+            case "1.18":
+            case "1.18.1":
                 version = new com.francobm.magicosmetics.nms.v1_18_R1.VersionHandler();
                 break;
-            case "v1_18_R2":
+            case "1.18.2":
                 version = new com.francobm.magicosmetics.nms.v1_18_R2.VersionHandler();
                 break;
-            case "v1_19_R1":
+            case "1.19":
+            case "1.19.1":
+            case "1.19.2":
                 version = new com.francobm.magicosmetics.nms.v1_19_R1.VersionHandler();
                 break;
-            case "v1_19_R2":
+            case "1.19.3":
                 version = new com.francobm.magicosmetics.nms.v1_19_R2.VersionHandler();
                 break;
-            case "v1_19_R3":
+            case "1.19.4":
                 version = new com.francobm.magicosmetics.nms.v1_19_R3.VersionHandler();
                 break;
-            case "v1_20_R1":
+            case "1.20":
+            case "1.20.1":
                 version = new com.francobm.magicosmetics.nms.v1_20_R1.VersionHandler();
                 break;
-            case "v1_20_R2":
+            case "1.20.2":
                 version = new com.francobm.magicosmetics.nms.v1_20_R2.VersionHandler();
                 break;
-            case "v1_20_R3":
+            case "1.20.3":
+            case "1.20.4":
                 version = new com.francobm.magicosmetics.nms.v1_20_R3.VersionHandler();
                 break;
+            case "1.20.5":
+            case "1.20.6":
+                version = new com.francobm.magicosmetics.nms.v1_20_R4.VersionHandler();
+                break;
+            case "1.21":
+            case "1.21.1":
+                version = new com.francobm.magicosmetics.nms.v1_21_R1.VersionHandler();
+                break;
+            case "1.21.2":
+            case "1.21.3":
+                version = new com.francobm.magicosmetics.nms.v1_21_R2.VersionHandler();
+                break;
+            case "1.21.4":
+                version = new com.francobm.magicosmetics.nms.v1_21_R3.VersionHandler();
+                break;
+            case "1.21.5":
+                version = new com.francobm.magicosmetics.nms.v1_21_R4.VersionHandler();
+                break;
+            case "1.21.6":
+            case "1.21.7":
+            case "1.21.8":
+                version = new com.francobm.magicosmetics.nms.v1_21_R5.VersionHandler();
+                break;
+            case "1.21.9":
+            case "1.21.10":
+                version = new com.francobm.magicosmetics.nms.v1_21_R6.VersionHandler();
+                break;
+            case "1.21.11":
+                version = new com.francobm.magicosmetics.nms.v1_21_R7.VersionHandler();
+                break;
+            case "26.1":
+            case "26.1.1":
+            case "26.1.2":
+            case "26.2":
+            case "26.3":
+            case "26.4":
+            case "26.4.1":
+                version = new com.francobm.magicosmetics.nms.v26_R1.VersionHandler();
+                break;
         }
-        checkIfProxy();
+        //checkIfProxy();
         if(version == null){
             getLogger().severe(Utils.bsc("VmVyc2lvbjog") + Utils.getVersion() + Utils.bsc("IE5vdCBTdXBwb3J0ZWQh"));
             getServer().getPluginManager().disablePlugin(this);
@@ -148,24 +201,31 @@ public final class MagicCosmetics extends JavaPlugin {
         this.npcs = new FileCreator(this, "npcs");
         this.NPCsLoader = new NPCsLoader();
         createDefaultSpray();
-        if (config.getBoolean("MySQL.enabled")) {
-            sql = new MySQL();
-        } else {
-            sql = new SQLite();
-        }
         if(getCosmetic()) return;
 
+        if(getServer().getPluginManager().getPlugin("HuskSync") != null){
+            huskSync = new HuskSync();
+        }
+
+        if(getServer().getPluginManager().getPlugin("MysqlPlayerDataBridge") != null){
+            mpdb = new MysqlPlayerDataBridge();
+        }
+
         if (getServer().getPluginManager().getPlugin("ItemsAdder") != null && Utils.existPluginClass("dev.lone.itemsadder.api.FontImages.FontImageWrapper")) {
-            itemsAdder = new ItemsAdder();
+            resourcePlugin = new ItemsAdder();
         }
 
         if (getServer().getPluginManager().getPlugin("Oraxen") != null) {
             if(Utils.existPluginClass("io.th0rgal.oraxen.api.OraxenItems")){
-                oraxen = new NewOraxen();
-                oraxen.register();
+                resourcePlugin = new NewOraxen();
+                ((NewOraxen)resourcePlugin).register();
             }else{
                 getLogger().warning("This version of Oraxen lacks classes needed to use the api.");
             }
+        }
+
+        if(getServer().getPluginManager().getPlugin("Nexo") != null) {
+            resourcePlugin = new Nexo();
         }
 
         if(getServer().getPluginManager().isPluginEnabled("ModelEngine")) {
@@ -198,27 +258,12 @@ public final class MagicCosmetics extends JavaPlugin {
             magicGestures = new MagicGestures();
         }
 
-        if(getServer().getPluginManager().isPluginEnabled("SkinsRestorer") && !isProxy()) {
+        //SkinsRestorer Listener unnecessary.
+        /*if(getServer().getPluginManager().isPluginEnabled("SkinsRestorer") && !isProxy()) {
             new SkinListener();
-        }
+        }*/
 
-        ava = MagicCosmetics.getInstance().getMessages().getString("edge.available");
-        unAva = MagicCosmetics.getInstance().getMessages().getString("edge.unavailable");
-        equip = MagicCosmetics.getInstance().getMessages().getString("edge.equip");
-        if(isOraxen()){
-            ava = getOraxen().replaceFontImages(ava);
-            unAva = getOraxen().replaceFontImages(unAva);
-            equip = getOraxen().replaceFontImages(equip);
-        }
-
-        if (!isItemsAdder()) {
-            for(String lines : messages.getStringList("bossbar")){
-                if(isOraxen())
-                    lines = getOraxen().replaceFontImages(lines);
-                BossBar boss = getServer().createBossBar(lines, bossBarColor, BarStyle.SOLID);
-                boss.setVisible(true);
-                bossBar.add(boss);
-            }
+        if (!isResourcePlugin() || !(resourcePlugin instanceof ItemsAdder)) {
             Cosmetic.loadCosmetics();
             Color.loadColors();
             Items.loadItems();
@@ -229,17 +274,46 @@ public final class MagicCosmetics extends JavaPlugin {
         }
 
         cosmeticsManager = new CosmeticsManager();
+        zonesManager = new ZonesManager();
         registerData();
         cosmeticsManager.runTasks();
         registerCommands();
         registerListeners();
         for(Player player : Bukkit.getOnlinePlayers()){
             if(player == null || !player.isOnline()) continue;
-            sql.loadPlayer(player, true);
+            sql.loadPlayerAsync(player);
         }
     }
 
     public void registerData(){
+        if (config.getBoolean("MySQL.enabled")) {
+            sql = new MySQL();
+        } else {
+            sql = new SQLite();
+        }
+        for(BossBar bar : bossBar){
+            bar.removeAll();
+        }
+        bossBar.clear();
+
+        for(String lines : messages.getStringList("bossbar")){
+            if(isResourcePlugin())
+                lines = resourcePlugin.replaceFontImages(lines);
+            BossBar boss = getServer().createBossBar(lines, bossBarColor, BarStyle.SOLID);
+            boss.setVisible(true);
+            bossBar.add(boss);
+        }
+
+        showAllCosmeticsInMenu = config.getBoolean("show-all-cosmetics-in-menu", true);
+
+        ava = MagicCosmetics.getInstance().getMessages().getString("edge.available");
+        unAva = MagicCosmetics.getInstance().getMessages().getString("edge.unavailable");
+        equip = MagicCosmetics.getInstance().getMessages().getString("edge.equip");
+        if(isResourcePlugin()){
+            ava = resourcePlugin.replaceFontImages(ava);
+            unAva = resourcePlugin.replaceFontImages(unAva);
+            equip = resourcePlugin.replaceFontImages(equip);
+        }
         this.prefix = messages.getString("prefix");
         if(config.contains("leave-wardrobe-gamemode")) {
             try {
@@ -253,10 +327,10 @@ public final class MagicCosmetics extends JavaPlugin {
         if(config.contains("placeholder-api")){
             placeholders = config.getBoolean("placeholder-api");
         }
-        equipMessage = false;
         if(config.contains("permissions")){
             setPermissions(config.getBoolean("permissions"));
         }
+        equipMessage = false;
         if(config.contains("equip-message")){
             equipMessage = config.getBoolean("equip-message");
         }
@@ -267,11 +341,12 @@ public final class MagicCosmetics extends JavaPlugin {
             try {
                 bossBarColor = BarColor.valueOf(config.getString("bossbar-color").toUpperCase());
             }catch (IllegalArgumentException exception){
+                bossBarColor = BarColor.YELLOW;
                 getLogger().severe("Bossbar color in config path: bossbar-color Not Valid!");
             }
         }
-        if(config.contains("bungeecord")){
-            bungee = config.getBoolean("bungeecord");
+        if(config.contains("proxy")){
+            proxy = config.getBoolean("proxy");
         }
         if(config.contains("spray-key")){
             try {
@@ -286,6 +361,7 @@ public final class MagicCosmetics extends JavaPlugin {
         if(config.contains("spray-cooldown")){
             sprayCooldown = config.getInt("spray-cooldown");
         }
+        saveDataDelay = 300;
         if(config.contains("save-data-delay")) {
             saveDataDelay = config.getInt("save-data-delay");
         }
@@ -298,28 +374,48 @@ public final class MagicCosmetics extends JavaPlugin {
         balloonRotation = config.getDouble("balloons-rotation");
         ZoneAction onEnter = null;
         ZoneAction onExit = null;
-        if(zones.contains("on_enter.commands"))
-            onEnter = new ZoneAction("onEnter", zones.getStringList("on_enter.commands"));
-        if(zones.contains("on_exit.commands"))
-            onExit = new ZoneAction("onEnter", zones.getStringList("on_exit.commands"));
-        zoneActions = new ZoneActions(onEnter, onExit);
-        zoneActions.setEnabled(getConfig().getBoolean("zones-actions"));
+        if(zoneActions != null) {
+            zoneActions.getOnEnter().setCommands(zones.getStringList("on_enter.commands"));
+            zoneActions.getOnExit().setCommands(zones.getStringList("on_exit.commands"));
+            zoneActions.setEnabled(config.getBoolean("zones-actions"));
+            zoneActionsListener();
+        }else {
+            if (zones.contains("on_enter.commands"))
+                onEnter = new ZoneAction("onEnter", zones.getStringList("on_enter.commands"));
+            if (zones.contains("on_exit.commands"))
+                onExit = new ZoneAction("onEnter", zones.getStringList("on_exit.commands"));
+            zoneActions = new ZoneActions(onEnter, onExit);
+            zoneActions.setEnabled(getConfig().getBoolean("zones-actions"));
+        }
     }
 
     public void registerListeners(){
         getServer().getPluginManager().registerEvents(new EntityListener(), this);
         getServer().getPluginManager().registerEvents(new InventoryListener(), this);
         getServer().getPluginManager().registerEvents(new PlayerListener(), this);
-        if(isItemsAdder()) {
+        if(isResourcePlugin() && resourcePlugin instanceof ItemsAdder) {
             getServer().getPluginManager().registerEvents(new ItemsAdderListener(), this);
         }
         if(isCitizens()){
             getServer().getPluginManager().registerEvents(new CitizensListener(), this);
         }
+        if(isHuskSync()){
+            getServer().getPluginManager().registerEvents(huskSync, this);
+        }
+        if(isMpdb()){
+            getServer().getPluginManager().registerEvents(mpdb, this);
+        }
         if(worldGuard != null){
             getServer().getPluginManager().registerEvents(worldGuard, this);
         }
+        if(getServer().getPluginManager().isPluginEnabled("Multiverse-Core")){
+            getServer().getPluginManager().registerEvents(new MultiverseCListener(), this);
+        }
         zoneActionsListener();
+        if(isProxy()){
+            getServer().getMessenger().registerIncomingPluginChannel(this, "mc:player", new ProxyListener());
+            getServer().getMessenger().registerOutgoingPluginChannel(this, "mc:player");
+        }
     }
 
     private void checkIfProxy()
@@ -328,8 +424,8 @@ public final class MagicCosmetics extends JavaPlugin {
         if(Files.exists(spigotPath) && YamlConfiguration.loadConfiguration(spigotPath.toFile()).getBoolean("settings.bungeecord")){
             getLogger().info( "Enabling BungeeMode!");
             setProxy(true);
-            //getServer().getMessenger().registerIncomingPluginChannel(this, "mc:player", new ProxyListener());
-            //getServer().getMessenger().registerOutgoingPluginChannel(this, "mc:player");
+            getServer().getMessenger().registerIncomingPluginChannel(this, "mc:player", new ProxyListener());
+            getServer().getMessenger().registerOutgoingPluginChannel(this, "mc:player");
             return;
         }
         Path oldPaperPath = Paths.get("paper.yml");
@@ -337,14 +433,16 @@ public final class MagicCosmetics extends JavaPlugin {
             if(Files.exists(oldPaperPath) && YamlConfiguration.loadConfiguration(oldPaperPath.toFile()).getBoolean("settings.velocity-support.enabled")){
                 getLogger().info( "Enabling VelocityMode!");
                 setProxy(true);
-                //getServer().getMessenger().registerIncomingPluginChannel(this, "mc:player", new ProxyListener());
+                getServer().getMessenger().registerIncomingPluginChannel(this, "mc:player", new ProxyListener());
+                getServer().getMessenger().registerOutgoingPluginChannel(this, "mc:player");
                 return;
             }
             YamlConfiguration config = Utils.getPaperConfig(getServer());
             if(config != null && (config.getBoolean("settings.velocity-support.enabled") || config.getBoolean("proxies.velocity.enabled"))) {
                 getLogger().info( "Enabling VelocityMode!");
                 setProxy(true);
-                //getServer().getMessenger().registerIncomingPluginChannel(this, "mc:player", new ProxyListener());
+                getServer().getMessenger().registerIncomingPluginChannel(this, "mc:player", new ProxyListener());
+                getServer().getMessenger().registerOutgoingPluginChannel(this, "mc:player");
             }
         }
     }
@@ -366,6 +464,10 @@ public final class MagicCosmetics extends JavaPlugin {
     @Override
     public void onDisable() {
         // Plugin shutdown logic
+        if(proxy){
+            getServer().getMessenger().unregisterIncomingPluginChannel(this);
+            getServer().getMessenger().unregisterOutgoingPluginChannel(this);
+        }
         if(cosmeticsManager != null) {
             cosmeticsManager.cancelTasks();
         }
@@ -425,12 +527,12 @@ public final class MagicCosmetics extends JavaPlugin {
         return this.sql;
     }
 
-    public void setSql(SQL sql) {
-        this.sql = sql;
-    }
-
     public CosmeticsManager getCosmeticsManager() {
         return this.cosmeticsManager;
+    }
+
+    public ZonesManager getZonesManager() {
+        return zonesManager;
     }
 
     public Version getVersion() {
@@ -467,20 +569,12 @@ public final class MagicCosmetics extends JavaPlugin {
         return this.modelEngine != null;
     }
 
-    public ItemsAdder getItemsAdder() {
-        return this.itemsAdder;
+    public ResourcePlugin getResourcePlugin() {
+        return this.resourcePlugin;
     }
 
-    public boolean isItemsAdder() {
-        return this.itemsAdder != null;
-    }
-
-    public Oraxen getOraxen() {
-        return this.oraxen;
-    }
-
-    public boolean isOraxen(){
-        return this.oraxen != null;
+    public boolean isResourcePlugin(){
+        return this.resourcePlugin != null;
     }
 
     public PlaceholderAPI getPlaceholderAPI() {
@@ -494,6 +588,7 @@ public final class MagicCosmetics extends JavaPlugin {
     public User getUser() {
         return this.user;
     }
+
     public void setUser(User user) {
         this.user = user;
     }
@@ -508,14 +603,6 @@ public final class MagicCosmetics extends JavaPlugin {
 
     public ZNPCsPlus getzNPCsPlus() {
         return zNPCsPlus;
-    }
-
-    public boolean isBungee() {
-        return bungee;
-    }
-
-    public void setBungee(boolean bungee) {
-        this.bungee = bungee;
     }
 
     public boolean isPermissions() {
@@ -630,5 +717,25 @@ public final class MagicCosmetics extends JavaPlugin {
 
     public List<String> getWorldsBlacklist() {
         return worldsBlacklist;
+    }
+
+    public HuskSync getHuskSync() {
+        return huskSync;
+    }
+
+    public boolean isHuskSync() {
+        return huskSync != null;
+    }
+
+    public boolean isShowAllCosmeticsInMenu() {
+        return showAllCosmeticsInMenu;
+    }
+
+    public MysqlPlayerDataBridge getMpdb() {
+        return mpdb;
+    }
+
+    public boolean isMpdb() {
+        return mpdb != null;
     }
 }
