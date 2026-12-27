@@ -111,7 +111,6 @@ public final class MagicCosmetics extends JavaPlugin {
             case "1.16.5":
                 version = new com.francobm.magicosmetics.nms.v1_16_R3.VersionHandler();
                 break;
-            case "1.17":
             case "1.17.1":
                 version = new VersionHandler();
                 break;
