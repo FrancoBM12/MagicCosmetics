@@ -6,18 +6,24 @@ import com.francobm.magicosmetics.nms.bag.PlayerBag;
 import com.mojang.datafixers.util.Pair;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelPipeline;
-import net.minecraft.network.NetworkManager;
-import net.minecraft.network.PacketDataSerializer;
+import net.minecraft.network.Connection;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.protocol.Packet;
-import net.minecraft.network.protocol.game.*;
-import net.minecraft.server.level.EntityPlayer;
-import net.minecraft.server.level.WorldServer;
-import net.minecraft.server.network.PlayerConnection;
+import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
+import net.minecraft.network.protocol.game.ClientboundMoveEntityPacket;
+import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
+import net.minecraft.network.protocol.game.ClientboundRotateHeadPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
+import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerCommonPacketListenerImpl;
-import net.minecraft.world.entity.EntityAreaEffectCloud;
-import net.minecraft.world.entity.EntityTypes;
-import net.minecraft.world.entity.EnumItemSlot;
-import net.minecraft.world.entity.decoration.EntityArmorStand;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.world.entity.AreaEffectCloud;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.craftbukkit.v1_20_R4.CraftWorld;
@@ -34,9 +40,9 @@ import java.util.*;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 public class PlayerBagHandler extends PlayerBag {
-    private final EntityArmorStand armorStand;
+    private final ArmorStand armorStand;
     private final double distance;
-    private final EntityPlayer entityPlayer;
+    private final ServerPlayer entityPlayer;
 
     public PlayerBagHandler(Player p, IRangeManager rangeManager, double distance, float height, ItemStack backPackItem, ItemStack backPackItemForMe){
         hideViewers = new CopyOnWriteArrayList<>(new ArrayList<>());
@@ -49,14 +55,14 @@ public class PlayerBagHandler extends PlayerBag {
         this.rangeManager = rangeManager;
         Player player = getPlayer();
         entityPlayer = ((CraftPlayer) player).getHandle();
-        WorldServer world = ((CraftWorld) player.getWorld()).getHandle();
+        ServerLevel world = ((CraftWorld) player.getWorld()).getHandle();
 
-        armorStand = new EntityArmorStand(EntityTypes.d, world);
-        backpackId = armorStand.al();
-        armorStand.b(player.getLocation().getX(), player.getLocation().getY(), player.getLocation().getZ(), player.getLocation().getYaw(), 0);
-        armorStand.k(true); //Invisible
-        armorStand.n(true); //Invulnerable
-        armorStand.u(true); //Marker
+        armorStand = new ArmorStand(EntityType.ARMOR_STAND, world);
+        backpackId = armorStand.getId();
+        armorStand.moveTo(player.getLocation().getX(), player.getLocation().getY(), player.getLocation().getZ(), player.getLocation().getYaw(), 0);
+        armorStand.setInvisible(true); //Invisible
+        armorStand.setInvulnerable(true); //Invulnerable
+        armorStand.setMarker(true); //Marker
     }
 
     @Override
@@ -69,7 +75,7 @@ public class PlayerBagHandler extends PlayerBag {
             return;
         }
         Location location = owner.getLocation();
-        armorStand.b(location.getX(), location.getY(), location.getZ(), location.getYaw(), 0);
+        armorStand.moveTo(location.getX(), location.getY(), location.getZ(), location.getYaw(), 0);
 
         sendPackets(player, getBackPackSpawn(backPackItem));
     }
@@ -80,17 +86,17 @@ public class PlayerBagHandler extends PlayerBag {
         if(owner == null) return;
 
         Location location = owner.getLocation();
-        armorStand.b(location.getX(), location.getY(), location.getZ(), location.getYaw(), 0);
+        armorStand.moveTo(location.getX(), location.getY(), location.getZ(), location.getYaw(), 0);
 
         sendPackets(player, getBackPackSpawn(backPackItemForMe == null ? backPackItem : backPackItemForMe));
         if(height > 0){
             for(int i = 0; i < height; i++) {
-                EntityAreaEffectCloud entityAreaEffectCloud = new EntityAreaEffectCloud(EntityTypes.b, ((CraftWorld)player.getWorld()).getHandle());
-                entityAreaEffectCloud.a(0f);
-                entityAreaEffectCloud.k(true);
-                entityAreaEffectCloud.b(location.getX(), location.getY(), location.getZ(), location.getYaw(), location.getPitch());
+                AreaEffectCloud entityAreaEffectCloud = new AreaEffectCloud(EntityType.AREA_EFFECT_CLOUD, ((CraftWorld)player.getWorld()).getHandle());
+                entityAreaEffectCloud.setRadius(0f);
+                entityAreaEffectCloud.setInvisible(true);
+                entityAreaEffectCloud.moveTo(location.getX(), location.getY(), location.getZ(), location.getYaw(), location.getPitch());
                 sendPackets(player, getCloudsSpawn(entityAreaEffectCloud));
-                ids.add(entityAreaEffectCloud.al());
+                ids.add(entityAreaEffectCloud.getId());
             }
             for(int i = 0; i < height; i++) {
                 if(i == 0){
@@ -99,9 +105,9 @@ public class PlayerBagHandler extends PlayerBag {
                 }
                 addPassenger(player, ids.get(i - 1), ids.get(i));
             }
-            addPassenger(player, ids.get(ids.size() - 1), armorStand.al());
+            addPassenger(player, ids.get(ids.size() - 1), armorStand.getId());
         }else{
-            addPassenger(player, lendEntityId == -1 ? owner.getEntityId() : lendEntityId, armorStand.al());
+            addPassenger(player, lendEntityId == -1 ? owner.getEntityId() : lendEntityId, armorStand.getId());
         }
         setItemOnHelmet(player, backPackItemForMe == null ? backPackItem : backPackItemForMe);
     }
@@ -133,7 +139,7 @@ public class PlayerBagHandler extends PlayerBag {
 
     @Override
     public void addPassenger(boolean exception) {
-        List<Packet<?>> backPack = getBackPackMountPacket(lendEntityId == -1 ? getPlayer().getEntityId() : lendEntityId, armorStand.al());
+        List<Packet<?>> backPack = getBackPackMountPacket(lendEntityId == -1 ? getPlayer().getEntityId() : lendEntityId, armorStand.getId());
         for(Player player : getPlayersInRange()){
             if(exception && player.getUniqueId().equals(this.uuid)) continue;
             sendPackets(player, backPack);
@@ -151,49 +157,49 @@ public class PlayerBagHandler extends PlayerBag {
     }
 
     private List<Packet<?>> getBackPackSpawn(ItemStack backpackItem) {
-        PacketPlayOutSpawnEntity spawnEntity = new PacketPlayOutSpawnEntity(armorStand);
-        PacketPlayOutEntityMetadata entityMetadata = new PacketPlayOutEntityMetadata(armorStand.al(), armorStand.ap().c());
-        PacketPlayOutMount mountEntity = new PacketPlayOutMount(entityPlayer);
-        PacketPlayOutEntityEquipment equip = new PacketPlayOutEntityEquipment(armorStand.al(), Collections.singletonList(new Pair<>(EnumItemSlot.f, CraftItemStack.asNMSCopy(backpackItem))));
+        ClientboundAddEntityPacket spawnEntity = new ClientboundAddEntityPacket(armorStand);
+        ClientboundSetEntityDataPacket entityMetadata = new ClientboundSetEntityDataPacket(armorStand.getId(), armorStand.getEntityData().getNonDefaultValues());
+        ClientboundSetPassengersPacket mountEntity = new ClientboundSetPassengersPacket(entityPlayer);
+        ClientboundSetEquipmentPacket equip = new ClientboundSetEquipmentPacket(armorStand.getId(), Collections.singletonList(new Pair<>(EquipmentSlot.HEAD, CraftItemStack.asNMSCopy(backpackItem))));
         return Arrays.asList(spawnEntity, entityMetadata, equip, mountEntity);
     }
 
-    private List<Packet<?>> getCloudsSpawn(EntityAreaEffectCloud entityAreaEffectCloud) {
-        PacketPlayOutSpawnEntity spawnEntity = new PacketPlayOutSpawnEntity(entityAreaEffectCloud);
-        PacketPlayOutEntityMetadata entityMetadata = new PacketPlayOutEntityMetadata(entityAreaEffectCloud.al(), entityAreaEffectCloud.ap().c());
+    private List<Packet<?>> getCloudsSpawn(AreaEffectCloud entityAreaEffectCloud) {
+        ClientboundAddEntityPacket spawnEntity = new ClientboundAddEntityPacket(entityAreaEffectCloud);
+        ClientboundSetEntityDataPacket entityMetadata = new ClientboundSetEntityDataPacket(entityAreaEffectCloud.getId(), entityAreaEffectCloud.getEntityData().getNonDefaultValues());
         return Arrays.asList(spawnEntity, entityMetadata);
     }
 
     private List<Packet<?>> getBackPackDismount(boolean removeClouds) {
         List<Packet<?>> packets = new ArrayList<>();
         if(!removeClouds) {
-            PacketPlayOutEntityDestroy backPackDestroy = new PacketPlayOutEntityDestroy(armorStand.al());
+            ClientboundRemoveEntitiesPacket backPackDestroy = new ClientboundRemoveEntitiesPacket(armorStand.getId());
             return Collections.singletonList(backPackDestroy);
         }
         for (Integer id : ids) {
-            packets.add(new PacketPlayOutEntityDestroy(id));
+            packets.add(new ClientboundRemoveEntitiesPacket(id));
         }
-        packets.add(new PacketPlayOutEntityDestroy(armorStand.al()));
+        packets.add(new ClientboundRemoveEntitiesPacket(armorStand.getId()));
         return packets;
     }
 
     private List<Packet<?>> getBackPackMountPacket(int entity, int passenger) {
-        PacketPlayOutMount packetPlayOutMount = this.createDataSerializer(packetDataSerializer -> {
-            packetDataSerializer.c(entity);
-            packetDataSerializer.a(new int[]{passenger});
-            return PacketPlayOutMount.a.decode(packetDataSerializer);
+        ClientboundSetPassengersPacket packetPlayOutMount = this.createDataSerializer(packetDataSerializer -> {
+            packetDataSerializer.writeVarInt(entity);
+            packetDataSerializer.writeVarIntArray(new int[]{passenger});
+            return ClientboundSetPassengersPacket.STREAM_CODEC.decode(packetDataSerializer);
         });
         return Collections.singletonList(packetPlayOutMount);
     }
 
     private List<Packet<?>> getBackPackHelmetPacket(ItemStack itemStack) {
-        ArrayList<Pair<EnumItemSlot, net.minecraft.world.item.ItemStack>> list = new ArrayList<>();
-        list.add(new Pair<>(EnumItemSlot.f, CraftItemStack.asNMSCopy(itemStack)));
-        return Collections.singletonList(new PacketPlayOutEntityEquipment(armorStand.al(), list));
+        ArrayList<Pair<EquipmentSlot, net.minecraft.world.item.ItemStack>> list = new ArrayList<>();
+        list.add(new Pair<>(EquipmentSlot.HEAD, CraftItemStack.asNMSCopy(itemStack)));
+        return Collections.singletonList(new ClientboundSetEquipmentPacket(armorStand.getId(), list));
     }
 
-    private List<Packet<?>> getBackPackHelmetPacket(ArrayList<Pair<EnumItemSlot, net.minecraft.world.item.ItemStack>> pairs) {
-        return Collections.singletonList(new PacketPlayOutEntityEquipment(armorStand.al(), pairs));
+    private List<Packet<?>> getBackPackHelmetPacket(ArrayList<Pair<EquipmentSlot, net.minecraft.world.item.ItemStack>> pairs) {
+        return Collections.singletonList(new ClientboundSetEquipmentPacket(armorStand.getId(), pairs));
     }
 
     @Override
@@ -209,8 +215,8 @@ public class PlayerBagHandler extends PlayerBag {
         sendPackets(owner, getBackPackRotationPackets(yaw));
     }
 
-    private <T> T createDataSerializer(UnsafeFunction<PacketDataSerializer, T> callback) {
-        PacketDataSerializer data = new PacketDataSerializer(Unpooled.buffer());
+    private <T> T createDataSerializer(UnsafeFunction<FriendlyByteBuf, T> callback) {
+        FriendlyByteBuf data = new FriendlyByteBuf(Unpooled.buffer());
         T result = null;
         try {
             result = callback.apply(data);
@@ -237,41 +243,41 @@ public class PlayerBagHandler extends PlayerBag {
     }
 
     private List<Packet<?>> getBackPackRotationPackets(float yaw) {
-        PacketPlayOutEntityHeadRotation packetPlayOutEntityHeadRotation = new PacketPlayOutEntityHeadRotation(armorStand, (byte) (yaw * 256 / 360));
-        PacketPlayOutEntity.PacketPlayOutEntityLook packetPlayOutEntityLook = new PacketPlayOutEntity.PacketPlayOutEntityLook(armorStand.al(), (byte) (yaw * 256 / 360), /*(byte) (pitch * 256 / 360)*/(byte)0, true);
+        ClientboundRotateHeadPacket packetPlayOutEntityHeadRotation = new ClientboundRotateHeadPacket(armorStand, (byte) (yaw * 256 / 360));
+        ClientboundMoveEntityPacket.Rot packetPlayOutEntityLook = new ClientboundMoveEntityPacket.Rot(armorStand.getId(), (byte) (yaw * 256 / 360), /*(byte) (pitch * 256 / 360)*/(byte)0, true);
         return Arrays.asList(packetPlayOutEntityHeadRotation, packetPlayOutEntityLook);
     }
 
     private void sendPackets(Player player, List<Packet<?>> packets) {
-        final ChannelPipeline pipeline = getPrivateChannelPipeline(((CraftPlayer) player).getHandle().c);
+        final ChannelPipeline pipeline = getPrivateChannelPipeline(((CraftPlayer) player).getHandle().connection);
         if(pipeline == null) return;
         for(Packet<?> packet : packets)
             pipeline.write(packet);
         pipeline.flush();
     }
 
-    private ChannelPipeline getPrivateChannelPipeline(PlayerConnection playerConnection) {
+    private ChannelPipeline getPrivateChannelPipeline(ServerGamePacketListenerImpl playerConnection) {
         MagicCosmetics plugin = MagicCosmetics.getInstance();
         if(plugin.getServer().getPluginManager().isPluginEnabled("Denizen")){
             String className = "com.denizenscript.denizen.nms.v1_20.impl.network.handlers.DenizenNetworkManagerImpl";
             String methodName = "getConnection";
             try {
                 Class<?> clazz = Class.forName(className);
-                Class<?>[] typeParameters = { EntityPlayer.class };
+                Class<?>[] typeParameters = { ServerPlayer.class };
                 Method method = clazz.getMethod(methodName, typeParameters);
-                Object[] parameters = { playerConnection.f };
-                NetworkManager result = (NetworkManager) method.invoke(null, parameters);
-                return result.n.pipeline();
+                Object[] parameters = { playerConnection.player };
+                Connection result = (Connection) method.invoke(null, parameters);
+                return result.channel.pipeline();
             } catch (ClassNotFoundException | NoSuchMethodException | InvocationTargetException |
                      IllegalAccessException e) {
                 throw new RuntimeException(e);
             }
         }
         try {
-            Field privateNetworkManager = ServerCommonPacketListenerImpl.class.getDeclaredField("e");
+            Field privateNetworkManager = ServerCommonPacketListenerImpl.class.getDeclaredField("e"); // Mojang: connection (strings are not remapped)
             privateNetworkManager.setAccessible(true);
-            NetworkManager networkManager = (NetworkManager) privateNetworkManager.get(playerConnection);
-            return networkManager.n.pipeline();
+            Connection networkManager = (Connection) privateNetworkManager.get(playerConnection);
+            return networkManager.channel.pipeline();
         } catch (NoSuchFieldException | IllegalAccessException e) {
             Bukkit.getLogger().severe("Error: Channel Pipeline not found");
             return null;

@@ -8,21 +8,34 @@ import com.mojang.authlib.GameProfile;
 import com.mojang.authlib.properties.Property;
 import com.mojang.datafixers.util.Pair;
 import io.netty.buffer.Unpooled;
-import net.minecraft.core.Vector3f;
-import net.minecraft.network.PacketDataSerializer;
-import net.minecraft.network.protocol.game.*;
-import net.minecraft.network.syncher.DataWatcher;
-import net.minecraft.network.syncher.DataWatcherObject;
-import net.minecraft.network.syncher.DataWatcherRegistry;
+import net.minecraft.core.Rotations;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
+import net.minecraft.network.protocol.game.ClientboundAddPlayerPacket;
+import net.minecraft.network.protocol.game.ClientboundMoveEntityPacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
+import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
+import net.minecraft.network.protocol.game.ClientboundRotateHeadPacket;
+import net.minecraft.network.protocol.game.ClientboundSetCameraPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEntityLinkPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
+import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
+import net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.EntityPlayer;
-import net.minecraft.server.level.WorldServer;
-import net.minecraft.server.network.PlayerConnection;
-import net.minecraft.world.entity.EntityLiving;
-import net.minecraft.world.entity.EntityTypes;
-import net.minecraft.world.entity.EnumItemSlot;
-import net.minecraft.world.entity.animal.EntityPufferFish;
-import net.minecraft.world.entity.decoration.EntityArmorStand;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.Pufferfish;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.craftbukkit.v1_19_R3.CraftServer;
@@ -41,48 +54,48 @@ import java.net.URL;
 import java.util.*;
 
 public class NPCHandler extends NPC {
-    private EntityArmorStand balloon;
-    private EntityLiving leashed;
+    private ArmorStand balloon;
+    private LivingEntity leashed;
 
     @Override
     public void spawnPunch(Player player, Location location) {
-        EntityPlayer entityPlayer = ((CraftPlayer)player).getHandle();
-        EntityLiving entityPunch = ((CraftLivingEntity)this.punch).getHandle();
-        entityPunch.b(location.getX(), location.getY(), location.getZ(), location.getYaw(), location.getPitch());
+        ServerPlayer entityPlayer = ((CraftPlayer)player).getHandle();
+        LivingEntity entityPunch = ((CraftLivingEntity)this.punch).getHandle();
+        entityPunch.moveTo(location.getX(), location.getY(), location.getZ(), location.getYaw(), location.getPitch());
         float yaw = location.getYaw() * 256.0F / 360.0F;
-        entityPlayer.b.a(new PacketPlayOutSpawnEntity(entityPunch));
-        entityPlayer.b.a(new PacketPlayOutEntityHeadRotation(entityPunch, (byte) yaw));
-        entityPlayer.b.a(new PacketPlayOutEntityMetadata(entityPunch.af(), entityPunch.aj().c()));
-        entityPlayer.b.a(new PacketPlayOutCamera(entityPunch));
+        entityPlayer.connection.send(new ClientboundAddEntityPacket(entityPunch));
+        entityPlayer.connection.send(new ClientboundRotateHeadPacket(entityPunch, (byte) yaw));
+        entityPlayer.connection.send(new ClientboundSetEntityDataPacket(entityPunch.getId(), entityPunch.getEntityData().getNonDefaultValues()));
+        entityPlayer.connection.send(new ClientboundSetCameraPacket(entityPunch));
     }
 
     @Override
     public void addNPC(Player player) {
         MinecraftServer server = ((CraftServer) Bukkit.getServer()).getServer();
-        WorldServer world = ((CraftWorld) player.getWorld()).getHandle();
+        ServerLevel world = ((CraftWorld) player.getWorld()).getHandle();
         GameProfile gameProfile = new GameProfile(UUID.randomUUID(), player.getName());
-        EntityPlayer npc = new EntityPlayer(server, world, gameProfile);
+        ServerPlayer npc = new ServerPlayer(server, world, gameProfile);
 
-        EntityArmorStand armorStand = new EntityArmorStand(EntityTypes.d, world);
-        armorStand.b(player.getLocation().getX(), player.getLocation().getY(), player.getLocation().getZ(), player.getLocation().getYaw(), 0);
-        armorStand.j(true); //Invisible
-        armorStand.m(true); //Invulnerable
-        npc.b(player.getLocation().getX(), player.getLocation().getY(), player.getLocation().getZ(), player.getLocation().getYaw(), 0);
+        ArmorStand armorStand = new ArmorStand(EntityType.ARMOR_STAND, world);
+        armorStand.moveTo(player.getLocation().getX(), player.getLocation().getY(), player.getLocation().getZ(), player.getLocation().getYaw(), 0);
+        armorStand.setInvisible(true); //Invisible
+        armorStand.setInvulnerable(true); //Invulnerable
+        npc.moveTo(player.getLocation().getX(), player.getLocation().getY(), player.getLocation().getZ(), player.getLocation().getYaw(), 0);
         //npc.b(player.getLocation().getX(), player.getLocation().getY(), player.getLocation().getZ(), player.getLocation().getYaw(), player.getLocation().getPitch());
         //balloon
-        balloon = new EntityArmorStand(EntityTypes.d, world);
-        balloon.m(true); //invulnerable true
-        balloon.j(true); //Invisible true
+        balloon = new ArmorStand(EntityType.ARMOR_STAND, world);
+        balloon.setInvulnerable(true); //invulnerable true
+        balloon.setInvisible(true); //Invisible true
 
-        EntityArmorStand entityPunch = new EntityArmorStand(EntityTypes.d, world);
-        entityPunch.m(true);
-        entityPunch.j(true);
-        entityPunch.b(player.getLocation().getX(), player.getLocation().getY(), player.getLocation().getZ(), player.getLocation().getYaw(), player.getLocation().getPitch());
-        leashed = new EntityPufferFish(EntityTypes.aB, world);
-        ((EntityPufferFish)leashed).b(npc, true);
-        leashed.m(true);
-        leashed.j(true);
-        leashed.d(true); //silent true
+        ArmorStand entityPunch = new ArmorStand(EntityType.ARMOR_STAND, world);
+        entityPunch.setInvulnerable(true);
+        entityPunch.setInvisible(true);
+        entityPunch.moveTo(player.getLocation().getX(), player.getLocation().getY(), player.getLocation().getZ(), player.getLocation().getYaw(), player.getLocation().getPitch());
+        leashed = new Pufferfish(EntityType.PUFFERFISH, world);
+        ((Pufferfish)leashed).setLeashedTo(npc, true);
+        leashed.setInvulnerable(true);
+        leashed.setInvisible(true);
+        leashed.setSilent(true); //silent true
         //balloon
         //skin
         try {
@@ -94,7 +107,7 @@ public class NPCHandler extends NPC {
         }
         //skin
         // The client settings.
-        armorStand.aj().refresh(((CraftPlayer)player).getHandle());
+        armorStand.getEntityData().refresh(((CraftPlayer)player).getHandle());
 
         //
         this.entity = npc.getBukkitEntity();
@@ -106,26 +119,26 @@ public class NPCHandler extends NPC {
     @Override
     public void addNPC(Player player, Location location) {
         MinecraftServer server = ((CraftServer) Bukkit.getServer()).getServer();
-        WorldServer world = ((CraftWorld) player.getWorld()).getHandle();
+        ServerLevel world = ((CraftWorld) player.getWorld()).getHandle();
         GameProfile gameProfile = new GameProfile(UUID.randomUUID(), player.getName());
-        EntityPlayer npc = new EntityPlayer(server, world, gameProfile);
+        ServerPlayer npc = new ServerPlayer(server, world, gameProfile);
 
-        EntityArmorStand armorStand = new EntityArmorStand(EntityTypes.d, world);
-        armorStand.b(player.getLocation().getX(), player.getLocation().getY(), player.getLocation().getZ(), player.getLocation().getYaw(), 0);
-        npc.b(location.getX(), location.getY(), location.getZ(), location.getYaw(), 0);
+        ArmorStand armorStand = new ArmorStand(EntityType.ARMOR_STAND, world);
+        armorStand.moveTo(player.getLocation().getX(), player.getLocation().getY(), player.getLocation().getZ(), player.getLocation().getYaw(), 0);
+        npc.moveTo(location.getX(), location.getY(), location.getZ(), location.getYaw(), 0);
         //balloon
-        balloon = new EntityArmorStand(EntityTypes.d, world);
-        balloon.m(true); //invulnerable true
-        balloon.j(true); //Invisible true
-        EntityArmorStand entityPunch = new EntityArmorStand(EntityTypes.d, world);
-        entityPunch.m(true);
-        entityPunch.j(true);
-        entityPunch.b(player.getLocation().getX(), player.getLocation().getY(), player.getLocation().getZ(), player.getLocation().getYaw(), player.getLocation().getPitch());
-        leashed = new EntityPufferFish(EntityTypes.aB, world);
-        ((EntityPufferFish)leashed).b(npc, true);
-        leashed.m(true);
-        leashed.j(true);
-        leashed.d(true); //silent true
+        balloon = new ArmorStand(EntityType.ARMOR_STAND, world);
+        balloon.setInvulnerable(true); //invulnerable true
+        balloon.setInvisible(true); //Invisible true
+        ArmorStand entityPunch = new ArmorStand(EntityType.ARMOR_STAND, world);
+        entityPunch.setInvulnerable(true);
+        entityPunch.setInvisible(true);
+        entityPunch.moveTo(player.getLocation().getX(), player.getLocation().getY(), player.getLocation().getZ(), player.getLocation().getYaw(), player.getLocation().getPitch());
+        leashed = new Pufferfish(EntityType.PUFFERFISH, world);
+        ((Pufferfish)leashed).setLeashedTo(npc, true);
+        leashed.setInvulnerable(true);
+        leashed.setInvisible(true);
+        leashed.setSilent(true); //silent true
         //balloon
         //skin
         try {
@@ -148,38 +161,38 @@ public class NPCHandler extends NPC {
 
     @Override
     public void removeNPC(Player player) {
-        PlayerConnection connection = ((CraftPlayer)player).getHandle().b;
-        connection.a(new PacketPlayOutEntityDestroy(armorStand.getEntityId(), entity.getEntityId(), punch.getEntityId(), balloon.af(), leashed.af()));
+        ServerGamePacketListenerImpl connection = ((CraftPlayer)player).getHandle().connection;
+        connection.send(new ClientboundRemoveEntitiesPacket(armorStand.getEntityId(), entity.getEntityId(), punch.getEntityId(), balloon.getId(), leashed.getId()));
     }
 
     @Override
     public void removeBalloon(Player player) {
-        PlayerConnection connection = ((CraftPlayer)player).getHandle().b;
-        connection.a(new PacketPlayOutEntityDestroy(balloon.af(), leashed.af()));
+        ServerGamePacketListenerImpl connection = ((CraftPlayer)player).getHandle().connection;
+        connection.send(new ClientboundRemoveEntitiesPacket(balloon.getId(), leashed.getId()));
     }
 
     @Override
     public void spawnNPC(Player player) {
-        EntityPlayer entityPlayer = ((CraftPlayer)player).getHandle();
-        EntityPlayer npc = ((CraftPlayer)this.entity).getHandle();
-        EntityArmorStand armorStand = ((CraftArmorStand)this.armorStand).getHandle();
-        armorStand.m(true); //invulnerable true
-        armorStand.j(true); //Invisible true
-        entityPlayer.b.a(new ClientboundPlayerInfoUpdatePacket(ClientboundPlayerInfoUpdatePacket.a.a, npc));
-        entityPlayer.b.a(new PacketPlayOutNamedEntitySpawn(npc));
-        entityPlayer.b.a(new PacketPlayOutEntityHeadRotation(npc, (byte) (player.getLocation().getYaw() * 256 / 360)));
-        entityPlayer.b.a(new PacketPlayOutSpawnEntity(armorStand));
+        ServerPlayer entityPlayer = ((CraftPlayer)player).getHandle();
+        ServerPlayer npc = ((CraftPlayer)this.entity).getHandle();
+        ArmorStand armorStand = ((CraftArmorStand)this.armorStand).getHandle();
+        armorStand.setInvulnerable(true); //invulnerable true
+        armorStand.setInvisible(true); //Invisible true
+        entityPlayer.connection.send(new ClientboundPlayerInfoUpdatePacket(ClientboundPlayerInfoUpdatePacket.Action.ADD_PLAYER, npc));
+        entityPlayer.connection.send(new ClientboundAddPlayerPacket(npc));
+        entityPlayer.connection.send(new ClientboundRotateHeadPacket(npc, (byte) (player.getLocation().getYaw() * 256 / 360)));
+        entityPlayer.connection.send(new ClientboundAddEntityPacket(armorStand));
         //client settings
-        armorStand.aj().refresh(entityPlayer);
+        armorStand.getEntityData().refresh(entityPlayer);
         //
-        DataWatcher watcher = npc.aj();
-        byte bitmask = ((CraftPlayer)player).getHandle().aj().a(new DataWatcherObject<>(17, DataWatcherRegistry.a));
-        watcher.b(new DataWatcherObject<>(17, DataWatcherRegistry.a), bitmask);
+        SynchedEntityData watcher = npc.getEntityData();
+        byte bitmask = ((CraftPlayer)player).getHandle().getEntityData().get(new EntityDataAccessor<>(17, EntityDataSerializers.BYTE));
+        watcher.set(new EntityDataAccessor<>(17, EntityDataSerializers.BYTE), bitmask);
         watcher.refresh(((CraftPlayer)player).getHandle());
         new BukkitRunnable() {
             @Override
             public void run() {
-                entityPlayer.b.a(new ClientboundPlayerInfoRemovePacket(Collections.singletonList(npc.getBukkitEntity().getUniqueId())));
+                entityPlayer.connection.send(new ClientboundPlayerInfoRemovePacket(Collections.singletonList(npc.getBukkitEntity().getUniqueId())));
             }
         }.runTaskLater(Objects.requireNonNull(Bukkit.getPluginManager().getPlugin("MagicCosmetics")), 20L);
         addPassenger(player);
@@ -187,91 +200,91 @@ public class NPCHandler extends NPC {
 
     @Override
     public void lookNPC(Player player, float yaw) {
-        EntityPlayer entityPlayer = ((CraftPlayer)this.entity).getHandle();
-        EntityArmorStand armorStand = ((CraftArmorStand)this.armorStand).getHandle();
-        armorStand.m(true); //invulnerable true
-        armorStand.j(true); //Invisible true
-        PlayerConnection connection = ((CraftPlayer)player).getHandle().b;
-        connection.a(new PacketPlayOutEntityHeadRotation(armorStand, (byte)(yaw * 256 / 360)));
-        connection.a(new PacketPlayOutEntity.PacketPlayOutEntityLook(armorStand.af(), (byte)(yaw * 256 / 360), (byte)0, true));
+        ServerPlayer entityPlayer = ((CraftPlayer)this.entity).getHandle();
+        ArmorStand armorStand = ((CraftArmorStand)this.armorStand).getHandle();
+        armorStand.setInvulnerable(true); //invulnerable true
+        armorStand.setInvisible(true); //Invisible true
+        ServerGamePacketListenerImpl connection = ((CraftPlayer)player).getHandle().connection;
+        connection.send(new ClientboundRotateHeadPacket(armorStand, (byte)(yaw * 256 / 360)));
+        connection.send(new ClientboundMoveEntityPacket.Rot(armorStand.getId(), (byte)(yaw * 256 / 360), (byte)0, true));
 
-        connection.a(new PacketPlayOutEntityHeadRotation(entityPlayer, (byte)(yaw * 256 / 360)));
-        connection.a(new PacketPlayOutEntity.PacketPlayOutEntityLook(entityPlayer.af(), (byte)(yaw * 256 / 360), (byte)0, true));
+        connection.send(new ClientboundRotateHeadPacket(entityPlayer, (byte)(yaw * 256 / 360)));
+        connection.send(new ClientboundMoveEntityPacket.Rot(entityPlayer.getId(), (byte)(yaw * 256 / 360), (byte)0, true));
         //connection.a(new PacketPlayOutEntityTeleport(entityPlayer));
     }
 
     @Override
     public void armorStandSetItem(Player player, ItemStack itemStack) {
-        EntityArmorStand entityPlayer = ((CraftArmorStand)this.armorStand).getHandle();
-        PlayerConnection connection = ((CraftPlayer)player).getHandle().b;
-        ArrayList<Pair<EnumItemSlot, net.minecraft.world.item.ItemStack>> list = new ArrayList<>();
-        list.add(new Pair<>(EnumItemSlot.f, CraftItemStack.asNMSCopy(itemStack)));
-        connection.a(new PacketPlayOutEntityEquipment(entityPlayer.af(), list));
+        ArmorStand entityPlayer = ((CraftArmorStand)this.armorStand).getHandle();
+        ServerGamePacketListenerImpl connection = ((CraftPlayer)player).getHandle().connection;
+        ArrayList<Pair<EquipmentSlot, net.minecraft.world.item.ItemStack>> list = new ArrayList<>();
+        list.add(new Pair<>(EquipmentSlot.HEAD, CraftItemStack.asNMSCopy(itemStack)));
+        connection.send(new ClientboundSetEquipmentPacket(entityPlayer.getId(), list));
     }
 
     @Override
     public void balloonSetItem(Player player, ItemStack itemStack) {
-        PlayerConnection connection = ((CraftPlayer)player).getHandle().b;
-        ArrayList<Pair<EnumItemSlot, net.minecraft.world.item.ItemStack>> list = new ArrayList<>();
+        ServerGamePacketListenerImpl connection = ((CraftPlayer)player).getHandle().connection;
+        ArrayList<Pair<EquipmentSlot, net.minecraft.world.item.ItemStack>> list = new ArrayList<>();
         if(isBigHead()){
-            list.add(new Pair<>(EnumItemSlot.a, CraftItemStack.asNMSCopy(itemStack)));
+            list.add(new Pair<>(EquipmentSlot.MAINHAND, CraftItemStack.asNMSCopy(itemStack)));
         }else {
-            list.add(new Pair<>(EnumItemSlot.f, CraftItemStack.asNMSCopy(itemStack)));
+            list.add(new Pair<>(EquipmentSlot.HEAD, CraftItemStack.asNMSCopy(itemStack)));
         }
-        connection.a(new PacketPlayOutEntityEquipment(balloon.af(), list));
+        connection.send(new ClientboundSetEquipmentPacket(balloon.getId(), list));
     }
 
     @Override
     public void balloonNPC(Player player, Location location, ItemStack itemStack, boolean bigHead){
         removeBalloon(player);
         //balloon
-        EntityPlayer entityPlayer = ((CraftPlayer)this.entity).getHandle();
-        EntityPlayer realPlayer = ((CraftPlayer)player).getHandle();
+        ServerPlayer entityPlayer = ((CraftPlayer)this.entity).getHandle();
+        ServerPlayer realPlayer = ((CraftPlayer)player).getHandle();
         balloonPosition = location.clone();
-        balloon.b(location.getX(), location.getY()-1.3, location.getZ(), location.getYaw(), location.getPitch());
+        balloon.moveTo(location.getX(), location.getY()-1.3, location.getZ(), location.getYaw(), location.getPitch());
 
-        leashed.b(location.getX(), location.getY(), location.getZ(), location.getYaw(), location.getPitch());
+        leashed.moveTo(location.getX(), location.getY(), location.getZ(), location.getYaw(), location.getPitch());
         this.bigHead = bigHead;
         if(isBigHead()){
-            balloon.d(new Vector3f(balloon.A().b(), 0, 0));
+            balloon.setRightArmPose(new Rotations(balloon.getRightArmPose().getX(), 0, 0));
         }
-        realPlayer.b.a(new PacketPlayOutSpawnEntity(balloon));
-        realPlayer.b.a(new PacketPlayOutSpawnEntity(leashed));
-        balloon.aj().refresh(realPlayer);
-        leashed.aj().refresh(realPlayer);
-        realPlayer.b.a(new PacketPlayOutAttachEntity(leashed, entityPlayer));
+        realPlayer.connection.send(new ClientboundAddEntityPacket(balloon));
+        realPlayer.connection.send(new ClientboundAddEntityPacket(leashed));
+        balloon.getEntityData().refresh(realPlayer);
+        leashed.getEntityData().refresh(realPlayer);
+        realPlayer.connection.send(new ClientboundSetEntityLinkPacket(leashed, entityPlayer));
         balloonSetItem(player, itemStack);
     }
 
     @Override
     public void equipNPC(Player player, ItemSlot itemSlot, ItemStack itemStack) {
-        EntityPlayer entityPlayer = ((CraftPlayer)this.entity).getHandle();
-        PlayerConnection connection = ((CraftPlayer)player).getHandle().b;
-        ArrayList<Pair<EnumItemSlot, net.minecraft.world.item.ItemStack>> list = new ArrayList<>();
+        ServerPlayer entityPlayer = ((CraftPlayer)this.entity).getHandle();
+        ServerGamePacketListenerImpl connection = ((CraftPlayer)player).getHandle().connection;
+        ArrayList<Pair<EquipmentSlot, net.minecraft.world.item.ItemStack>> list = new ArrayList<>();
         switch (itemSlot){
             case MAIN_HAND:
-                list.add(new Pair<>(EnumItemSlot.a, CraftItemStack.asNMSCopy(itemStack)));
-                connection.a(new PacketPlayOutEntityEquipment(entityPlayer.af(), list));
+                list.add(new Pair<>(EquipmentSlot.MAINHAND, CraftItemStack.asNMSCopy(itemStack)));
+                connection.send(new ClientboundSetEquipmentPacket(entityPlayer.getId(), list));
                 break;
             case OFF_HAND:
-                list.add(new Pair<>(EnumItemSlot.b, CraftItemStack.asNMSCopy(itemStack)));
-                connection.a(new PacketPlayOutEntityEquipment(entityPlayer.af(), list));
+                list.add(new Pair<>(EquipmentSlot.OFFHAND, CraftItemStack.asNMSCopy(itemStack)));
+                connection.send(new ClientboundSetEquipmentPacket(entityPlayer.getId(), list));
                 break;
             case BOOTS:
-                list.add(new Pair<>(EnumItemSlot.c, CraftItemStack.asNMSCopy(itemStack)));
-                connection.a(new PacketPlayOutEntityEquipment(entityPlayer.af(), list));
+                list.add(new Pair<>(EquipmentSlot.FEET, CraftItemStack.asNMSCopy(itemStack)));
+                connection.send(new ClientboundSetEquipmentPacket(entityPlayer.getId(), list));
                 break;
             case LEGGINGS:
-                list.add(new Pair<>(EnumItemSlot.d, CraftItemStack.asNMSCopy(itemStack)));
-                connection.a(new PacketPlayOutEntityEquipment(entityPlayer.af(), list));
+                list.add(new Pair<>(EquipmentSlot.LEGS, CraftItemStack.asNMSCopy(itemStack)));
+                connection.send(new ClientboundSetEquipmentPacket(entityPlayer.getId(), list));
                 break;
             case CHESTPLATE:
-                list.add(new Pair<>(EnumItemSlot.e, CraftItemStack.asNMSCopy(itemStack)));
-                connection.a(new PacketPlayOutEntityEquipment(entityPlayer.af(), list));
+                list.add(new Pair<>(EquipmentSlot.CHEST, CraftItemStack.asNMSCopy(itemStack)));
+                connection.send(new ClientboundSetEquipmentPacket(entityPlayer.getId(), list));
                 break;
             case HELMET:
-                list.add(new Pair<>(EnumItemSlot.f, CraftItemStack.asNMSCopy(itemStack)));
-                connection.a(new PacketPlayOutEntityEquipment(entityPlayer.af(), list));
+                list.add(new Pair<>(EquipmentSlot.HEAD, CraftItemStack.asNMSCopy(itemStack)));
+                connection.send(new ClientboundSetEquipmentPacket(entityPlayer.getId(), list));
                 break;
         }
     }
@@ -279,27 +292,27 @@ public class NPCHandler extends NPC {
     @Override
     public void addPassenger(Player player) {
         if(entity == null) return;
-        EntityArmorStand armorStand = ((CraftArmorStand)this.armorStand).getHandle();
-        EntityPlayer p = ((CraftPlayer)player).getHandle();
-        EntityPlayer entityPlayer = ((CraftPlayer)this.entity).getHandle();
-        PacketPlayOutMount packetPlayOutMount = this.createDataSerializer(packetDataSerializer -> {
-            packetDataSerializer.d(entityPlayer.af());
-            packetDataSerializer.a(new int[]{armorStand.af()});
-            return new PacketPlayOutMount(packetDataSerializer);
+        ArmorStand armorStand = ((CraftArmorStand)this.armorStand).getHandle();
+        ServerPlayer p = ((CraftPlayer)player).getHandle();
+        ServerPlayer entityPlayer = ((CraftPlayer)this.entity).getHandle();
+        ClientboundSetPassengersPacket packetPlayOutMount = this.createDataSerializer(packetDataSerializer -> {
+            packetDataSerializer.writeVarInt(entityPlayer.getId());
+            packetDataSerializer.writeVarIntArray(new int[]{armorStand.getId()});
+            return new ClientboundSetPassengersPacket(packetDataSerializer);
         });
-        p.b.a(packetPlayOutMount);
+        p.connection.send(packetPlayOutMount);
     }
 
-    public void addPassenger(Player player, net.minecraft.world.entity.Entity entity1, net.minecraft.world.entity.Entity entity2) {
+    public void addPassenger(Player player, Entity entity1, Entity entity2) {
         if(entity1 == null) return;
         if(entity2 == null) return;
-        EntityPlayer p = ((CraftPlayer)player).getHandle();
-        PacketPlayOutMount packetPlayOutMount = this.createDataSerializer(packetDataSerializer -> {
-            packetDataSerializer.d(entity1.af());
-            packetDataSerializer.a(new int[]{entity2.af()});
-            return new PacketPlayOutMount(packetDataSerializer);
+        ServerPlayer p = ((CraftPlayer)player).getHandle();
+        ClientboundSetPassengersPacket packetPlayOutMount = this.createDataSerializer(packetDataSerializer -> {
+            packetDataSerializer.writeVarInt(entity1.getId());
+            packetDataSerializer.writeVarIntArray(new int[]{entity2.getId()});
+            return new ClientboundSetPassengersPacket(packetDataSerializer);
         });
-        p.b.a(packetPlayOutMount);
+        p.connection.send(packetPlayOutMount);
     }
 
     public void animation(Player player){
@@ -307,7 +320,7 @@ public class NPCHandler extends NPC {
             animationBigHead(player);
             return;
         }
-        EntityPlayer p = ((CraftPlayer)player).getHandle();
+        ServerPlayer p = ((CraftPlayer)player).getHandle();
         //
         if(balloonPosition == null) return;
         if (!floatLoop) {
@@ -328,28 +341,28 @@ public class NPCHandler extends NPC {
         }
         if (!rotateLoop) {
             rot += 0.01;
-            balloon.a(new Vector3f(balloon.x().b() - 0.5f, balloon.x().c(), balloon.x().d() + rotate));
+            balloon.setHeadPose(new Rotations(balloon.getHeadPose().getX() - 0.5f, balloon.getHeadPose().getY(), balloon.getHeadPose().getZ() + rotate));
             //armorStand.setHeadPose(armorStand.getHeadPose().add(0, 0, rotate).subtract(0.008, 0, 0));
             if (rot > 0.20) {
                 rotateLoop = true;
             }
         } else {
             rot -= 0.01;
-            balloon.a(new Vector3f(balloon.x().b() + 0.5f, balloon.x().c(), balloon.x().d() + rotate));
+            balloon.setHeadPose(new Rotations(balloon.getHeadPose().getX() + 0.5f, balloon.getHeadPose().getY(), balloon.getHeadPose().getZ() + rotate));
             //armorStand.setHeadPose(armorStand.getHeadPose().add(0.008, 0, rotate));//.subtract(0.006, 0, 0));
             if (rot < -0.20) {
                 rotateLoop = false;
             }
         }
-        leashed.a(balloonPosition.getX(), balloonPosition.getY(), balloonPosition.getZ(), balloonPosition.getYaw(), balloonPosition.getPitch());
-        balloon.a(balloonPosition.getX(), balloonPosition.getY() - 1.3, balloonPosition.getZ(), balloonPosition.getYaw(), balloonPosition.getPitch());
-        balloon.aj().refresh(p);
-        p.b.a(new PacketPlayOutEntityTeleport(leashed));
-        p.b.a(new PacketPlayOutEntityTeleport(balloon));
+        leashed.absMoveTo(balloonPosition.getX(), balloonPosition.getY(), balloonPosition.getZ(), balloonPosition.getYaw(), balloonPosition.getPitch());
+        balloon.absMoveTo(balloonPosition.getX(), balloonPosition.getY() - 1.3, balloonPosition.getZ(), balloonPosition.getYaw(), balloonPosition.getPitch());
+        balloon.getEntityData().refresh(p);
+        p.connection.send(new ClientboundTeleportEntityPacket(leashed));
+        p.connection.send(new ClientboundTeleportEntityPacket(balloon));
     }
 
     public void animationBigHead(Player player){
-        EntityPlayer p = ((CraftPlayer)player).getHandle();
+        ServerPlayer p = ((CraftPlayer)player).getHandle();
         //
         if(balloonPosition == null) return;
         if (!floatLoop) {
@@ -370,24 +383,24 @@ public class NPCHandler extends NPC {
         }
         if (!rotateLoop) {
             rot += 0.01;
-            balloon.d(new Vector3f(balloon.A().b() - 0.5f, balloon.A().c(), balloon.A().d() + rotate));
+            balloon.setRightArmPose(new Rotations(balloon.getRightArmPose().getX() - 0.5f, balloon.getRightArmPose().getY(), balloon.getRightArmPose().getZ() + rotate));
             //armorStand.setHeadPose(armorStand.getHeadPose().add(0, 0, rotate).subtract(0.008, 0, 0));
             if (rot > 0.20) {
                 rotateLoop = true;
             }
         } else {
             rot -= 0.01;
-            balloon.d(new Vector3f(balloon.A().b() + 0.5f, balloon.A().c(), balloon.A().d() + rotate));
+            balloon.setRightArmPose(new Rotations(balloon.getRightArmPose().getX() + 0.5f, balloon.getRightArmPose().getY(), balloon.getRightArmPose().getZ() + rotate));
             //armorStand.setHeadPose(armorStand.getHeadPose().add(0.008, 0, rotate));//.subtract(0.006, 0, 0));
             if (rot < -0.20) {
                 rotateLoop = false;
             }
         }
-        leashed.a(balloonPosition.getX(), balloonPosition.getY(), balloonPosition.getZ(), balloonPosition.getYaw(), balloonPosition.getPitch());
-        balloon.a(balloonPosition.getX(), balloonPosition.getY() - 1.3, balloonPosition.getZ(), balloonPosition.getYaw(), balloonPosition.getPitch());
-        balloon.aj().refresh(p);
-        p.b.a(new PacketPlayOutEntityTeleport(leashed));
-        p.b.a(new PacketPlayOutEntityTeleport(balloon));
+        leashed.absMoveTo(balloonPosition.getX(), balloonPosition.getY(), balloonPosition.getZ(), balloonPosition.getYaw(), balloonPosition.getPitch());
+        balloon.absMoveTo(balloonPosition.getX(), balloonPosition.getY() - 1.3, balloonPosition.getZ(), balloonPosition.getYaw(), balloonPosition.getPitch());
+        balloon.getEntityData().refresh(p);
+        p.connection.send(new ClientboundTeleportEntityPacket(leashed));
+        p.connection.send(new ClientboundTeleportEntityPacket(balloon));
     }
 
     @Override
@@ -395,8 +408,8 @@ public class NPCHandler extends NPC {
         return npcs.get(player.getUniqueId());
     }
 
-    private <T> T createDataSerializer(UnsafeFunction<PacketDataSerializer, T> callback) {
-        PacketDataSerializer data = new PacketDataSerializer(Unpooled.buffer());
+    private <T> T createDataSerializer(UnsafeFunction<FriendlyByteBuf, T> callback) {
+        FriendlyByteBuf data = new FriendlyByteBuf(Unpooled.buffer());
         T result = null;
         try {
             result = callback.apply(data);
@@ -414,7 +427,7 @@ public class NPCHandler extends NPC {
     }
 
     public String[] getFromPlayer(Player playerBukkit) throws NoSuchElementException{
-        EntityPlayer playerNMS = ((CraftPlayer) playerBukkit).getHandle();
+        ServerPlayer playerNMS = ((CraftPlayer) playerBukkit).getHandle();
         GameProfile profile = playerNMS.getBukkitEntity().getProfile();
 
         Property property = profile.getProperties().get("textures").iterator().next();

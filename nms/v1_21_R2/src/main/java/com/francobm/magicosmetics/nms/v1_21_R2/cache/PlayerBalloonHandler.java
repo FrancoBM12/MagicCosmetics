@@ -3,14 +3,25 @@ package com.francobm.magicosmetics.nms.v1_21_R2.cache;
 import com.francobm.magicosmetics.cache.RotationType;
 import com.francobm.magicosmetics.nms.balloon.PlayerBalloon;
 import com.mojang.datafixers.util.Pair;
-import net.minecraft.core.Vector3f;
-import net.minecraft.network.protocol.game.*;
-import net.minecraft.server.level.EntityPlayer;
-import net.minecraft.server.level.WorldServer;
-import net.minecraft.server.network.PlayerConnection;
-import net.minecraft.world.entity.*;
-import net.minecraft.world.entity.animal.EntityPufferFish;
-import net.minecraft.world.entity.decoration.EntityArmorStand;
+import net.minecraft.core.Rotations;
+import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
+import net.minecraft.network.protocol.game.ClientboundMoveEntityPacket;
+import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
+import net.minecraft.network.protocol.game.ClientboundRotateHeadPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEntityLinkPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
+import net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.PositionMoveRotation;
+import net.minecraft.world.entity.Relative;
+import net.minecraft.world.entity.animal.Pufferfish;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.craftbukkit.v1_21_R2.CraftWorld;
@@ -27,8 +38,8 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 public class PlayerBalloonHandler extends PlayerBalloon {
-    private final EntityArmorStand armorStand;
-    private final EntityLiving leashed;
+    private final ArmorStand armorStand;
+    private final LivingEntity leashed;
     private final double distance;
     private final double SQUARED_WALKING;
     private final double SQUARED_DISTANCE;
@@ -41,24 +52,24 @@ public class PlayerBalloonHandler extends PlayerBalloon {
         this.invisibleLeash = invisibleLeash;
         playerBalloons.put(uuid, this);
         Player player = getPlayer();
-        WorldServer world = ((CraftWorld)player.getWorld()).getHandle();
+        ServerLevel world = ((CraftWorld)player.getWorld()).getHandle();
 
         Location location = player.getLocation().clone().add(0, space, 0);
         location = location.clone().add(player.getLocation().clone().getDirection().multiply(-1));
-        armorStand = new EntityArmorStand(EntityTypes.f, world);
-        armorStand.b(location.getX(), location.getY() - 1.3, location.getZ(), location.getYaw(), location.getPitch());
-        armorStand.k(true); //Invisible
-        armorStand.n(true); //Invulnerable
-        armorStand.v(true); //Marker
+        armorStand = new ArmorStand(EntityType.ARMOR_STAND, world);
+        armorStand.moveTo(location.getX(), location.getY() - 1.3, location.getZ(), location.getYaw(), location.getPitch());
+        armorStand.setInvisible(true); //Invisible
+        armorStand.setInvulnerable(true); //Invulnerable
+        armorStand.setMarker(true); //Marker
         this.bigHead = bigHead;
         if(isBigHead()){
-            armorStand.d(new Vector3f(armorStand.D().b(), 0, 0));
+            armorStand.setRightArmPose(new Rotations(armorStand.getRightLegPose().getX(), 0, 0));
         }
-        leashed = new EntityPufferFish(EntityTypes.aX, world);
+        leashed = new Pufferfish(EntityType.PUFFERFISH, world);
         leashed.collides = false;
-        leashed.k(true); //Invisible
-        leashed.n(true); //Invulnerable
-        leashed.b(location.getX(), location.getY(), location.getZ(), location.getYaw(), location.getPitch());
+        leashed.setInvisible(true); //Invisible
+        leashed.setInvulnerable(true); //Invulnerable
+        leashed.moveTo(location.getX(), location.getY(), location.getZ(), location.getYaw(), location.getPitch());
         this.space = space;
         this.SQUARED_WALKING = 5.5 * space;
         this.SQUARED_DISTANCE = 10 * space;
@@ -82,15 +93,15 @@ public class PlayerBalloonHandler extends PlayerBalloon {
         if(!owner.getWorld().equals(player.getWorld())) return;
         if(owner.getLocation().distanceSquared(player.getLocation()) > distance) return;
 
-        EntityPlayer entityPlayer = ((CraftPlayer)player).getHandle();
-        entityPlayer.f.b(new PacketPlayOutSpawnEntity(armorStand, 0, CraftLocation.toBlockPosition(armorStand.getBukkitEntity().getLocation())));
-        entityPlayer.f.b(new PacketPlayOutEntityMetadata(armorStand.ar(), armorStand.au().c()));
+        ServerPlayer entityPlayer = ((CraftPlayer)player).getHandle();
+        entityPlayer.connection.send(new ClientboundAddEntityPacket(armorStand, 0, CraftLocation.toBlockPosition(armorStand.getBukkitEntity().getLocation())));
+        entityPlayer.connection.send(new ClientboundSetEntityDataPacket(armorStand.getId(), armorStand.getEntityData().getNonDefaultValues()));
         //connection.b(new PacketPlayOutEntityMetadatb(armorStand.ae(), armorStand.ai(), true));
         //client settings
-        entityPlayer.f.b(new PacketPlayOutSpawnEntity(leashed, 0, CraftLocation.toBlockPosition(leashed.getBukkitEntity().getLocation())));
-        entityPlayer.f.b(new PacketPlayOutEntityMetadata(leashed.ar(), leashed.au().c()));
+        entityPlayer.connection.send(new ClientboundAddEntityPacket(leashed, 0, CraftLocation.toBlockPosition(leashed.getBukkitEntity().getLocation())));
+        entityPlayer.connection.send(new ClientboundSetEntityDataPacket(leashed.getId(), leashed.getEntityData().getNonDefaultValues()));
         if(!invisibleLeash) {
-            entityPlayer.f.b(new PacketPlayOutAttachEntity(leashed, lendEntity == null ? ((CraftPlayer) owner).getHandle() : ((CraftLivingEntity)lendEntity).getHandle()));
+            entityPlayer.connection.send(new ClientboundSetEntityLinkPacket(leashed, lendEntity == null ? ((CraftPlayer) owner).getHandle() : ((CraftLivingEntity)lendEntity).getHandle()));
         }
         //client settings
         viewers.add(player.getUniqueId());
@@ -119,10 +130,10 @@ public class PlayerBalloonHandler extends PlayerBalloon {
 
     @Override
     public void remove(Player player) {
-        PlayerConnection connection = ((CraftPlayer)player).getHandle().f;
-        connection.b(new PacketPlayOutEntityDestroy(armorStand.ar()));
-        connection.b(new PacketPlayOutEntityDestroy(leashed.ar()));
-        connection.b(new PacketPlayOutEntityDestroy(leashed.ar()));
+        ServerGamePacketListenerImpl connection = ((CraftPlayer)player).getHandle().connection;
+        connection.send(new ClientboundRemoveEntitiesPacket(armorStand.getId()));
+        connection.send(new ClientboundRemoveEntitiesPacket(leashed.getId()));
+        connection.send(new ClientboundRemoveEntitiesPacket(leashed.getId()));
         viewers.remove(player.getUniqueId());
     }
 
@@ -132,30 +143,30 @@ public class PlayerBalloonHandler extends PlayerBalloon {
             setItemBigHead(itemStack);
             return;
         }
-        ArrayList<Pair<EnumItemSlot, net.minecraft.world.item.ItemStack>> list = new ArrayList<>();
-        list.add(new Pair<>(EnumItemSlot.f, CraftItemStack.asNMSCopy(itemStack)));
+        ArrayList<Pair<EquipmentSlot, net.minecraft.world.item.ItemStack>> list = new ArrayList<>();
+        list.add(new Pair<>(EquipmentSlot.HEAD, CraftItemStack.asNMSCopy(itemStack)));
         for (UUID uuid : viewers) {
             Player player = Bukkit.getPlayer(uuid);
             if(player == null) {
                 viewers.remove(uuid);
                 continue;
             }
-            PlayerConnection connection = ((CraftPlayer)player).getHandle().f;
-            connection.b(new PacketPlayOutEntityEquipment(armorStand.ar(), list));
+            ServerGamePacketListenerImpl connection = ((CraftPlayer)player).getHandle().connection;
+            connection.send(new ClientboundSetEquipmentPacket(armorStand.getId(), list));
         }
     }
 
     public void setItemBigHead(ItemStack itemStack) {
-        ArrayList<Pair<EnumItemSlot, net.minecraft.world.item.ItemStack>> list = new ArrayList<>();
-        list.add(new Pair<>(EnumItemSlot.a, CraftItemStack.asNMSCopy(itemStack)));
+        ArrayList<Pair<EquipmentSlot, net.minecraft.world.item.ItemStack>> list = new ArrayList<>();
+        list.add(new Pair<>(EquipmentSlot.MAINHAND, CraftItemStack.asNMSCopy(itemStack)));
         for (UUID uuid : viewers) {
             Player player = Bukkit.getPlayer(uuid);
             if(player == null) {
                 viewers.remove(uuid);
                 continue;
             }
-            PlayerConnection connection = ((CraftPlayer)player).getHandle().f;
-            connection.b(new PacketPlayOutEntityEquipment(armorStand.ar(), list));
+            ServerGamePacketListenerImpl connection = ((CraftPlayer)player).getHandle().connection;
+            connection.send(new ClientboundSetEquipmentPacket(armorStand.getId(), list));
         }
     }
 
@@ -167,17 +178,17 @@ public class PlayerBalloonHandler extends PlayerBalloon {
                 viewers.remove(uuid);
                 continue;
             }
-            PlayerConnection connection = ((CraftPlayer) player).getHandle().f;
-            connection.b(new PacketPlayOutEntityHeadRotation(armorStand, (byte) (yaw * 256 / 360)));
-            connection.b(new PacketPlayOutEntity.PacketPlayOutEntityLook(armorStand.ar(), (byte) (yaw * 256 / 360), /*(byte) (pitch * 256 / 360)*/(byte)0, true));
-            connection.b(new PacketPlayOutEntityHeadRotation(leashed, (byte) (yaw * 256 / 360)));
-            connection.b(new PacketPlayOutEntity.PacketPlayOutEntityLook(leashed.ar(), (byte) (yaw * 256 / 360), /*(byte) (pitch * 256 / 360)*/(byte)0, true));
+            ServerGamePacketListenerImpl connection = ((CraftPlayer) player).getHandle().connection;
+            connection.send(new ClientboundRotateHeadPacket(armorStand, (byte) (yaw * 256 / 360)));
+            connection.send(new ClientboundMoveEntityPacket.Rot(armorStand.getId(), (byte) (yaw * 256 / 360), /*(byte) (pitch * 256 / 360)*/(byte)0, true));
+            connection.send(new ClientboundRotateHeadPacket(leashed, (byte) (yaw * 256 / 360)));
+            connection.send(new ClientboundMoveEntityPacket.Rot(leashed.getId(), (byte) (yaw * 256 / 360), /*(byte) (pitch * 256 / 360)*/(byte)0, true));
         }
     }
 
     protected void teleport(Location location) {
-        leashed.b(location.getX(), location.getY(), location.getZ(), location.getYaw(), location.getPitch());
-        armorStand.b(location.getX(), location.getY() - 1.3, location.getZ(), location.getYaw(), location.getPitch());
+        leashed.moveTo(location.getX(), location.getY(), location.getZ(), location.getYaw(), location.getPitch());
+        armorStand.moveTo(location.getX(), location.getY() - 1.3, location.getZ(), location.getYaw(), location.getPitch());
     }
 
     protected void instantUpdate() { //implement this method to others versions
@@ -216,14 +227,14 @@ public class PlayerBalloonHandler extends PlayerBalloon {
         teleport(standToLoc);
         if (!rotateLoop) {
             rot += 0.02;
-            armorStand.a(new Vector3f(armorStand.A().b() - 0.5f, armorStand.A().c(), armorStand.A().d() + rotate));
+            armorStand.setHeadPose(new Rotations(armorStand.getLeftArmPose().getX() - 0.5f, armorStand.getLeftArmPose().getY(), armorStand.getLeftArmPose().getZ() + rotate));
             //armorStand.setHeadPose(armorStand.getHeadPose().add(0, 0, rotate).subtract(0.008, 0, 0));
             if (rot > 0.20) {
                 rotateLoop = true;
             }
         } else {
             rot -= 0.02;
-            armorStand.a(new Vector3f(armorStand.A().b() + 0.5f, armorStand.A().c(), armorStand.A().d() + rotate));
+            armorStand.setHeadPose(new Rotations(armorStand.getLeftArmPose().getX() + 0.5f, armorStand.getLeftArmPose().getY(), armorStand.getLeftArmPose().getZ() + rotate));
             //armorStand.setHeadPose(armorStand.getHeadPose().add(0.008, 0, rotate));//.subtract(0.006, 0, 0));
             if (rot < -0.20) {
                 rotateLoop = false;
@@ -231,7 +242,7 @@ public class PlayerBalloonHandler extends PlayerBalloon {
         }
         if (heightLoop) {
             height -= 0.01;
-            armorStand.a(new Vector3f(armorStand.A().b() + 0.8f, armorStand.A().c(), armorStand.A().d()));
+            armorStand.setHeadPose(new Rotations(armorStand.getLeftArmPose().getX() + 0.8f, armorStand.getLeftArmPose().getY(), armorStand.getLeftArmPose().getZ()));
             //((ArmorStand)armorStand.getBukkitEntity()).setHeadPose(((ArmorStand)armorStand.getBukkitEntity()).getHeadPose().add(0.022, 0, 0));
             if (height < (-0.10 + 0)) heightLoop = false;
             return;
@@ -242,13 +253,13 @@ public class PlayerBalloonHandler extends PlayerBalloon {
                 viewers.remove(uuid);
                 continue;
             }
-            EntityPlayer p = ((CraftPlayer)player).getHandle();
+            ServerPlayer p = ((CraftPlayer)player).getHandle();
             if(!invisibleLeash) {
-                p.f.b(new PacketPlayOutAttachEntity(leashed, lendEntity == null ? ((CraftPlayer) owner).getHandle() : ((CraftLivingEntity)lendEntity).getHandle()));
+                p.connection.send(new ClientboundSetEntityLinkPacket(leashed, lendEntity == null ? ((CraftPlayer) owner).getHandle() : ((CraftLivingEntity)lendEntity).getHandle()));
             }
-            p.f.b(new PacketPlayOutEntityMetadata(armorStand.ar(), armorStand.au().c()));
-            p.f.b(new PacketPlayOutEntityTeleport(leashed.ar(), PositionMoveRotation.a(leashed), Relative.j,  false));
-            p.f.b(new PacketPlayOutEntityTeleport(armorStand.ar(), PositionMoveRotation.a(armorStand), Relative.j,  false));
+            p.connection.send(new ClientboundSetEntityDataPacket(armorStand.getId(), armorStand.getEntityData().getNonDefaultValues()));
+            p.connection.send(new ClientboundTeleportEntityPacket(leashed.getId(), PositionMoveRotation.of(leashed), Relative.ALL,  false));
+            p.connection.send(new ClientboundTeleportEntityPacket(armorStand.getId(), PositionMoveRotation.of(armorStand), Relative.ALL,  false));
         }
     }
 
@@ -317,14 +328,14 @@ public class PlayerBalloonHandler extends PlayerBalloon {
 
             if (!rotateLoop) {
                 rot += 0.01;
-                armorStand.a(new Vector3f(armorStand.A().b() - 0.5f, armorStand.A().c(), armorStand.A().d() + rotate));
+                armorStand.setHeadPose(new Rotations(armorStand.getLeftArmPose().getX() - 0.5f, armorStand.getLeftArmPose().getY(), armorStand.getLeftArmPose().getZ() + rotate));
                 //armorStand.setHeadPose(armorStand.getHeadPose().add(0, 0, rotate).subtract(0.008, 0, 0));
                 if (rot > 0.20) {
                     rotateLoop = true;
                 }
             } else {
                 rot -= 0.01;
-                armorStand.a(new Vector3f(armorStand.A().b() + 0.5f, armorStand.A().c(), armorStand.A().d() + rotate));
+                armorStand.setHeadPose(new Rotations(armorStand.getLeftArmPose().getX() + 0.5f, armorStand.getLeftArmPose().getY(), armorStand.getLeftArmPose().getZ() + rotate));
                 //armorStand.setHeadPose(armorStand.getHeadPose().add(0.008, 0, rotate));//.subtract(0.006, 0, 0));
                 if (rot < -0.20) {
                     rotateLoop = false;
@@ -339,26 +350,26 @@ public class PlayerBalloonHandler extends PlayerBalloon {
                 viewers.remove(uuid);
                 continue;
             }
-            EntityPlayer p = ((CraftPlayer)player).getHandle();
+            ServerPlayer p = ((CraftPlayer)player).getHandle();
             if(!invisibleLeash) {
-                p.f.b(new PacketPlayOutAttachEntity(leashed, lendEntity == null ? ((CraftPlayer) owner).getHandle() : ((CraftLivingEntity)lendEntity).getHandle()));
+                p.connection.send(new ClientboundSetEntityLinkPacket(leashed, lendEntity == null ? ((CraftPlayer) owner).getHandle() : ((CraftLivingEntity)lendEntity).getHandle()));
             }
-            p.f.b(new PacketPlayOutEntityMetadata(armorStand.ar(), armorStand.au().c()));
-            p.f.b(new PacketPlayOutEntityTeleport(leashed.ar(), PositionMoveRotation.a(leashed), Relative.j,  false));
-            p.f.b(new PacketPlayOutEntityTeleport(armorStand.ar(), PositionMoveRotation.a(armorStand), Relative.j,  false));
+            p.connection.send(new ClientboundSetEntityDataPacket(armorStand.getId(), armorStand.getEntityData().getNonDefaultValues()));
+            p.connection.send(new ClientboundTeleportEntityPacket(leashed.getId(), PositionMoveRotation.of(leashed), Relative.ALL,  false));
+            p.connection.send(new ClientboundTeleportEntityPacket(armorStand.getId(), PositionMoveRotation.of(armorStand), Relative.ALL,  false));
         }
 
         if(distance1.distanceSquared(distance2) > SQUARED_WALKING){
             if(!heightLoop){
                 height += 0.01;
-                armorStand.a(new Vector3f(armorStand.A().b() - 0.8f, armorStand.A().c(), armorStand.A().d()));
+                armorStand.setHeadPose(new Rotations(armorStand.getLeftArmPose().getX() - 0.8f, armorStand.getLeftArmPose().getY(), armorStand.getLeftArmPose().getZ()));
                 //((ArmorStand)armorStand.getBukkitEntity()).setHeadPose(((ArmorStand)armorStand.getBukkitEntity()).getHeadPose().subtract(0.022, 0, 0));
                 if(height > 0.10) heightLoop = true;
             }
         }else{
             if (heightLoop) {
                 height -= 0.01;
-                armorStand.a(new Vector3f(armorStand.A().b() + 0.8f, armorStand.A().c(), armorStand.A().d()));
+                armorStand.setHeadPose(new Rotations(armorStand.getLeftArmPose().getX() + 0.8f, armorStand.getLeftArmPose().getY(), armorStand.getLeftArmPose().getZ()));
                 //((ArmorStand)armorStand.getBukkitEntity()).setHeadPose(((ArmorStand)armorStand.getBukkitEntity()).getHeadPose().add(0.022, 0, 0));
                 if (height < (-0.10 + 0)) heightLoop = false;
                 return;
@@ -420,14 +431,14 @@ public class PlayerBalloonHandler extends PlayerBalloon {
 
             if (!rotateLoop) {
                 rot += 0.01;
-                armorStand.d(new Vector3f(armorStand.D().b() - 0.5f, armorStand.D().c(), armorStand.D().d() + rotate));
+                armorStand.setRightArmPose(new Rotations(armorStand.getRightLegPose().getX() - 0.5f, armorStand.getRightLegPose().getY(), armorStand.getRightLegPose().getZ() + rotate));
                 //armorStand.setHeadPose(armorStand.getHeadPose().add(0, 0, rotate).subtract(0.008, 0, 0));
                 if (rot > 0.20) {
                     rotateLoop = true;
                 }
             } else {
                 rot -= 0.01;
-                armorStand.d(new Vector3f(armorStand.D().b() + 0.5f, armorStand.D().c(), armorStand.D().d() + rotate));
+                armorStand.setRightArmPose(new Rotations(armorStand.getRightLegPose().getX() + 0.5f, armorStand.getRightLegPose().getY(), armorStand.getRightLegPose().getZ() + rotate));
                 //armorStand.setHeadPose(armorStand.getHeadPose().add(0.008, 0, rotate));//.subtract(0.006, 0, 0));
                 if (rot < -0.20) {
                     rotateLoop = false;
@@ -442,26 +453,26 @@ public class PlayerBalloonHandler extends PlayerBalloon {
                 viewers.remove(uuid);
                 continue;
             }
-            EntityPlayer p = ((CraftPlayer)player).getHandle();
+            ServerPlayer p = ((CraftPlayer)player).getHandle();
             if(!invisibleLeash) {
-                p.f.b(new PacketPlayOutAttachEntity(leashed, lendEntity == null ? ((CraftPlayer) owner).getHandle() : ((CraftLivingEntity)lendEntity).getHandle()));
+                p.connection.send(new ClientboundSetEntityLinkPacket(leashed, lendEntity == null ? ((CraftPlayer) owner).getHandle() : ((CraftLivingEntity)lendEntity).getHandle()));
             }
-            p.f.b(new PacketPlayOutEntityMetadata(armorStand.ar(), armorStand.au().c()));
-            p.f.b(new PacketPlayOutEntityTeleport(leashed.ar(), PositionMoveRotation.a(leashed), Relative.j,  false));
-            p.f.b(new PacketPlayOutEntityTeleport(armorStand.ar(), PositionMoveRotation.a(armorStand), Relative.j,  false));
+            p.connection.send(new ClientboundSetEntityDataPacket(armorStand.getId(), armorStand.getEntityData().getNonDefaultValues()));
+            p.connection.send(new ClientboundTeleportEntityPacket(leashed.getId(), PositionMoveRotation.of(leashed), Relative.ALL,  false));
+            p.connection.send(new ClientboundTeleportEntityPacket(armorStand.getId(), PositionMoveRotation.of(armorStand), Relative.ALL,  false));
         }
 
         if(distance1.distanceSquared(distance2) > SQUARED_WALKING){
             if(!heightLoop){
                 height += 0.01;
-                armorStand.d(new Vector3f(armorStand.D().b() - 0.8f, armorStand.D().c(), armorStand.D().d()));
+                armorStand.setRightArmPose(new Rotations(armorStand.getRightLegPose().getX() - 0.8f, armorStand.getRightLegPose().getY(), armorStand.getRightLegPose().getZ()));
                 //((ArmorStand)armorStand.getBukkitEntity()).setHeadPose(((ArmorStand)armorStand.getBukkitEntity()).getHeadPose().subtract(0.022, 0, 0));
                 if(height > 0.10) heightLoop = true;
             }
         }else{
             if (heightLoop) {
                 height -= 0.01;
-                armorStand.d(new Vector3f(armorStand.D().b() + 0.8f, armorStand.D().c(), armorStand.D().d()));
+                armorStand.setRightArmPose(new Rotations(armorStand.getRightLegPose().getX() + 0.8f, armorStand.getRightLegPose().getY(), armorStand.getRightLegPose().getZ()));
                 //((ArmorStand)armorStand.getBukkitEntity()).setHeadPose(((ArmorStand)armorStand.getBukkitEntity()).getHeadPose().add(0.022, 0, 0));
                 if (height < (-0.10 + 0)) heightLoop = false;
                 return;
@@ -484,13 +495,13 @@ public class PlayerBalloonHandler extends PlayerBalloon {
         if(!rotation) return;
         switch (rotationType) {
             case RIGHT:
-                armorStand.a(new Vector3f(armorStand.A().b(), armorStand.A().c() + rotate, armorStand.A().d()));
+                armorStand.setHeadPose(new Rotations(armorStand.getLeftArmPose().getX(), armorStand.getLeftArmPose().getY() + rotate, armorStand.getLeftArmPose().getZ()));
                 break;
             case UP:
-                armorStand.a(new Vector3f(armorStand.A().b() + rotate, armorStand.A().c(), armorStand.A().d()));
+                armorStand.setHeadPose(new Rotations(armorStand.getLeftArmPose().getX() + rotate, armorStand.getLeftArmPose().getY(), armorStand.getLeftArmPose().getZ()));
                 break;
             case ALL:
-                armorStand.a(new Vector3f(armorStand.A().b() + rotate, armorStand.A().c() + rotate, armorStand.A().d()));
+                armorStand.setHeadPose(new Rotations(armorStand.getLeftArmPose().getX() + rotate, armorStand.getLeftArmPose().getY() + rotate, armorStand.getLeftArmPose().getZ()));
                 break;
         }
         for(UUID uuid : viewers){
@@ -499,7 +510,7 @@ public class PlayerBalloonHandler extends PlayerBalloon {
                 viewers.remove(uuid);
                 continue;
             }
-            ((CraftPlayer)player).getHandle().f.b(new PacketPlayOutEntityMetadata(armorStand.ar(), armorStand.au().c()));
+            ((CraftPlayer)player).getHandle().connection.send(new ClientboundSetEntityDataPacket(armorStand.getId(), armorStand.getEntityData().getNonDefaultValues()));
         }
     }
 
@@ -507,13 +518,13 @@ public class PlayerBalloonHandler extends PlayerBalloon {
         if(!rotation) return;
         switch (rotationType){
             case RIGHT:
-                armorStand.d(new Vector3f(armorStand.D().b(), armorStand.D().c() + rotate, armorStand.D().d()));
+                armorStand.setRightArmPose(new Rotations(armorStand.getRightLegPose().getX(), armorStand.getRightLegPose().getY() + rotate, armorStand.getRightLegPose().getZ()));
                 break;
             case UP:
-                armorStand.d(new Vector3f(armorStand.D().b() + rotate, armorStand.D().c(), armorStand.D().d()));
+                armorStand.setRightArmPose(new Rotations(armorStand.getRightLegPose().getX() + rotate, armorStand.getRightLegPose().getY(), armorStand.getRightLegPose().getZ()));
                 break;
             case ALL:
-                armorStand.d(new Vector3f(armorStand.D().b() + rotate, armorStand.D().c() + rotate, armorStand.D().d()));
+                armorStand.setRightArmPose(new Rotations(armorStand.getRightLegPose().getX() + rotate, armorStand.getRightLegPose().getY() + rotate, armorStand.getRightLegPose().getZ()));
                 break;
         }
         for(UUID uuid : viewers){
@@ -522,7 +533,7 @@ public class PlayerBalloonHandler extends PlayerBalloon {
                 viewers.remove(uuid);
                 continue;
             }
-            ((CraftPlayer)player).getHandle().f.b(new PacketPlayOutEntityMetadata(armorStand.ar(), armorStand.au().c()));
+            ((CraftPlayer)player).getHandle().connection.send(new ClientboundSetEntityDataPacket(armorStand.getId(), armorStand.getEntityData().getNonDefaultValues()));
         }
     }
 

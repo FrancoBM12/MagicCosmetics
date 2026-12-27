@@ -11,13 +11,16 @@ import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelDuplexHandler;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelPromise;
-import net.minecraft.network.PacketDataSerializer;
-import net.minecraft.network.protocol.game.*;
-import net.minecraft.server.level.EntityPlayer;
-import net.minecraft.server.level.WorldServer;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.protocol.game.ClientboundAddPlayerPacket;
+import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
+import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
+import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
+import net.minecraft.network.protocol.game.ServerboundSwingPacket;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.entity.LevelEntityGetter;
 import net.minecraft.world.level.entity.PersistentEntitySectionManager;
 import org.bukkit.Bukkit;
 import org.bukkit.craftbukkit.v1_19_R1.inventory.CraftItemStack;
@@ -27,27 +30,27 @@ import java.lang.reflect.Method;
 
 public class MCChannelHandler extends ChannelDuplexHandler {
 
-    private final EntityPlayer player;
+    private final ServerPlayer player;
 
-    public MCChannelHandler(EntityPlayer player){
+    public MCChannelHandler(ServerPlayer player){
         this.player = player;
     }
     @Override
     public void write(ChannelHandlerContext ctx, Object msg, ChannelPromise promise) throws Exception {
-        if(msg instanceof PacketPlayOutSetSlot) {
-            PacketPlayOutSetSlot packetPlayOutSetSlot = (PacketPlayOutSetSlot) msg;
-            if(packetPlayOutSetSlot.b() == 0)
-                CallUpdateInvEvent(packetPlayOutSetSlot.c(), packetPlayOutSetSlot.d());
-        }else if(msg instanceof PacketPlayOutNamedEntitySpawn) {
-            PacketPlayOutNamedEntitySpawn otherPacket = (PacketPlayOutNamedEntitySpawn) msg;
-            handleEntitySpawn(otherPacket.b());
-        }else if(msg instanceof PacketPlayOutEntityDestroy) {
-            PacketPlayOutEntityDestroy otherPacket = (PacketPlayOutEntityDestroy) msg;
-            for(int id : otherPacket.b()){
+        if(msg instanceof ClientboundContainerSetSlotPacket) {
+            ClientboundContainerSetSlotPacket packetPlayOutSetSlot = (ClientboundContainerSetSlotPacket) msg;
+            if(packetPlayOutSetSlot.getContainerId() == 0)
+                CallUpdateInvEvent(packetPlayOutSetSlot.getSlot(), packetPlayOutSetSlot.getItem());
+        }else if(msg instanceof ClientboundAddPlayerPacket) {
+            ClientboundAddPlayerPacket otherPacket = (ClientboundAddPlayerPacket) msg;
+            handleEntitySpawn(otherPacket.getEntityId());
+        }else if(msg instanceof ClientboundRemoveEntitiesPacket) {
+            ClientboundRemoveEntitiesPacket otherPacket = (ClientboundRemoveEntitiesPacket) msg;
+            for(int id : otherPacket.getEntityIds()){
                 handleEntityDespawn(id);
             }
-        }else if(msg instanceof PacketPlayOutMount) {
-            PacketPlayOutMount otherPacket = (PacketPlayOutMount) msg;
+        }else if(msg instanceof ClientboundSetPassengersPacket) {
+            ClientboundSetPassengersPacket otherPacket = (ClientboundSetPassengersPacket) msg;
             msg = handleEntityMount(otherPacket);
         }
         super.write(ctx, msg, promise);
@@ -55,7 +58,7 @@ public class MCChannelHandler extends ChannelDuplexHandler {
 
     @Override
     public void channelRead(ChannelHandlerContext ctx, Object msg) throws Exception {
-        if(msg instanceof PacketPlayInArmAnimation){
+        if(msg instanceof ServerboundSwingPacket){
             if(checkInZone()){
                 openMenu();
             }
@@ -92,10 +95,10 @@ public class MCChannelHandler extends ChannelDuplexHandler {
         plugin.getServer().getScheduler().runTask(plugin, () -> plugin.getServer().getPluginManager().callEvent(event));
     }
 
-    private PacketPlayOutMount handleEntityMount(PacketPlayOutMount packetPlayOutMount) {
-        int id = packetPlayOutMount.c();
-        int[] ids =packetPlayOutMount.b();
-        org.bukkit.entity.Entity entity = this.getEntityAsync(this.player.x(), id);
+    private ClientboundSetPassengersPacket handleEntityMount(ClientboundSetPassengersPacket packetPlayOutMount) {
+        int id = packetPlayOutMount.getVehicle();
+        int[] ids =packetPlayOutMount.getPassengers();
+        org.bukkit.entity.Entity entity = this.getEntityAsync(this.player.getLevel(), id);
         if(!(entity instanceof Player)) return packetPlayOutMount;
         Player otherPlayer = (Player) entity;
         PlayerData playerData = PlayerData.getPlayer(otherPlayer);
@@ -109,14 +112,14 @@ public class MCChannelHandler extends ChannelDuplexHandler {
             if(ids[i] == bag.getBackpackId()) continue;
             newIds[i + 1] = ids[i];
         }
-        PacketDataSerializer data = new PacketDataSerializer(Unpooled.buffer());
-        data.d(id);
-        data.a(newIds);
-        return new PacketPlayOutMount(data);
+        FriendlyByteBuf data = new FriendlyByteBuf(Unpooled.buffer());
+        data.writeVarInt(id);
+        data.writeVarIntArray(newIds);
+        return new ClientboundSetPassengersPacket(data);
     }
 
     private void handleEntitySpawn(int id) {
-        org.bukkit.entity.Entity entity = this.getEntityAsync(this.player.x(), id);
+        org.bukkit.entity.Entity entity = this.getEntityAsync(this.player.getLevel(), id);
         if(!(entity instanceof Player)) return;
         Player otherPlayer = (Player) entity;
         PlayerData playerData = PlayerData.getPlayer(otherPlayer);
@@ -126,7 +129,7 @@ public class MCChannelHandler extends ChannelDuplexHandler {
     }
 
     private void handleEntityDespawn(int id) {
-        org.bukkit.entity.Entity entity = this.getEntityAsync(this.player.x(), id);
+        org.bukkit.entity.Entity entity = this.getEntityAsync(this.player.getLevel(), id);
         if(!(entity instanceof Player)) return;
         Player otherPlayer = (Player) entity;
         PlayerData playerData = PlayerData.getPlayer(otherPlayer);
@@ -135,9 +138,9 @@ public class MCChannelHandler extends ChannelDuplexHandler {
         playerData.getBag().despawn(this.player.getBukkitEntity());
     }
 
-    protected org.bukkit.entity.Entity getEntityAsync(WorldServer world, int id) {
-        PersistentEntitySectionManager<Entity> entityManager = world.P;
-        Entity entity = entityManager.d().a(id);
+    protected org.bukkit.entity.Entity getEntityAsync(ServerLevel world, int id) {
+        PersistentEntitySectionManager<Entity> entityManager = world.entityManager;
+        Entity entity = entityManager.getEntityGetter().get(id);
         return entity == null ? null : entity.getBukkitEntity();
     }
 }

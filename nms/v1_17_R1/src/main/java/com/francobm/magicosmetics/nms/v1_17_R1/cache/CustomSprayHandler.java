@@ -1,14 +1,13 @@
 package com.francobm.magicosmetics.nms.v1_17_R1.cache;
 
 import com.francobm.magicosmetics.nms.spray.CustomSpray;
-import net.minecraft.core.EnumDirection;
-import net.minecraft.network.protocol.game.PacketPlayOutEntityDestroy;
-import net.minecraft.network.protocol.game.PacketPlayOutEntityMetadata;
-import net.minecraft.network.protocol.game.PacketPlayOutSpawnEntity;
-import net.minecraft.server.level.WorldServer;
-import net.minecraft.server.network.PlayerConnection;
-import net.minecraft.world.entity.EntityTypes;
-import net.minecraft.world.entity.decoration.EntityItemFrame;
+import net.minecraft.core.Direction;
+import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
+import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.world.entity.EntityType;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.block.BlockFace;
@@ -25,10 +24,10 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 public class CustomSprayHandler extends CustomSpray {
-    private final EntityItemFrame itemFrame;
+    private final net.minecraft.world.entity.decoration.ItemFrame itemFrame;
     private final Location location;
     private final net.minecraft.world.item.ItemStack itemStack;
-    private final EnumDirection enumDirection;
+    private final Direction enumDirection;
     private final MapView mapView;
     private final int rotation;
 
@@ -36,15 +35,15 @@ public class CustomSprayHandler extends CustomSpray {
         players = new CopyOnWriteArrayList<>(new ArrayList<>());
         this.uuid = player.getUniqueId();
         customSprays.put(uuid, this);
-        WorldServer world = ((CraftWorld)player.getWorld()).getHandle();
+        ServerLevel world = ((CraftWorld)player.getWorld()).getHandle();
         this.enumDirection = getEnumDirection(blockFace);
-        itemFrame = new EntityItemFrame(EntityTypes.R, world);
+        itemFrame = new net.minecraft.world.entity.decoration.ItemFrame(EntityType.ITEM_FRAME, world);
         this.entity = (ItemFrame) itemFrame.getBukkitEntity();
         this.location = location;
         this.itemStack = CraftItemStack.asNMSCopy(itemStack);
         this.mapView = mapView;
         this.rotation = rotation;
-        itemFrame.setPositionRotation(location.getX(), location.getY(), location.getZ(), location.getYaw(), location.getPitch());
+        itemFrame.moveTo(location.getX(), location.getY(), location.getZ(), location.getYaw(), location.getPitch());
         String a = "%%__USER__%%";
     }
 
@@ -61,12 +60,12 @@ public class CustomSprayHandler extends CustomSpray {
         itemFrame.setInvulnerable(true); //Invulnerable
         itemFrame.setItem(itemStack, true, false);
 
-        itemFrame.setPositionRotation(location.getX(), location.getY(), location.getZ(), location.getYaw(), location.getPitch());
+        itemFrame.moveTo(location.getX(), location.getY(), location.getZ(), location.getYaw(), location.getPitch());
         itemFrame.setDirection(enumDirection);
         itemFrame.setRotation(rotation);
-        PlayerConnection connection = ((CraftPlayer)player).getHandle().b;
-        connection.sendPacket(new PacketPlayOutSpawnEntity(itemFrame, enumDirection.b()));
-        connection.sendPacket(new PacketPlayOutEntityMetadata(itemFrame.getId(), itemFrame.getDataWatcher(), true));
+        ServerGamePacketListenerImpl connection = ((CraftPlayer)player).getHandle().connection;
+        connection.send(new ClientboundAddEntityPacket(itemFrame, enumDirection.get3DDataValue()));
+        connection.send(new ClientboundSetEntityDataPacket(itemFrame.getId(), itemFrame.getEntityData(), true));
         if(mapView != null) {
             player.sendMap(mapView);
         }
@@ -96,25 +95,25 @@ public class CustomSprayHandler extends CustomSpray {
 
     @Override
     public void remove(Player player) {
-        PlayerConnection connection = ((CraftPlayer)player).getHandle().b;
-        connection.sendPacket(new PacketPlayOutEntityDestroy(itemFrame.getId()));
+        ServerGamePacketListenerImpl connection = ((CraftPlayer)player).getHandle().connection;
+        connection.send(new ClientboundRemoveEntitiesPacket(itemFrame.getId()));
         players.remove(player.getUniqueId());
     }
 
-    private EnumDirection getEnumDirection(BlockFace facing){
+    private Direction getEnumDirection(BlockFace facing){
         switch (facing){
             case NORTH:
-                return EnumDirection.c;
+                return Direction.NORTH;
             case SOUTH:
-                return EnumDirection.d;
+                return Direction.SOUTH;
             case WEST:
-                return EnumDirection.e;
+                return Direction.WEST;
             case EAST:
-                return EnumDirection.f;
+                return Direction.EAST;
             case DOWN:
-                return EnumDirection.a;
+                return Direction.DOWN;
             default:
-                return EnumDirection.b;
+                return Direction.UP;
         }
     }
 }

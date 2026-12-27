@@ -15,20 +15,28 @@ import com.google.common.collect.Lists;
 import com.mojang.authlib.GameProfile;
 import com.mojang.authlib.properties.Property;
 import com.mojang.datafixers.util.Pair;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.network.chat.ChatMessage;
-import net.minecraft.network.protocol.game.*;
-import net.minecraft.network.syncher.DataWatcher;
-import net.minecraft.server.level.EntityPlayer;
-import net.minecraft.server.level.PlayerChunkMap;
-import net.minecraft.server.level.WorldServer;
-import net.minecraft.server.network.PlayerConnection;
-import net.minecraft.world.entity.EntityLiving;
-import net.minecraft.world.entity.EntityTypes;
-import net.minecraft.world.entity.EnumItemSlot;
-import net.minecraft.world.entity.animal.EntityPufferFish;
-import net.minecraft.world.entity.decoration.EntityArmorStand;
-import net.minecraft.world.inventory.Containers;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.TranslatableComponent;
+import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
+import net.minecraft.network.protocol.game.ClientboundGameEventPacket;
+import net.minecraft.network.protocol.game.ClientboundOpenScreenPacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoPacket;
+import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
+import net.minecraft.network.protocol.game.ClientboundSetCameraPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEntityLinkPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
+import net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ChunkMap;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.animal.Pufferfish;
+import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.level.GameType;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -57,17 +65,17 @@ public class VersionHandler extends Version {
     @Override
     public void setSpectator(Player player) {
         player.setGameMode(GameMode.SPECTATOR);
-        EntityPlayer p = ((CraftPlayer)player).getHandle();
-        PacketPlayOutPlayerInfo packet = new PacketPlayOutPlayerInfo(PacketPlayOutPlayerInfo.EnumPlayerInfoAction.b, p);
+        ServerPlayer p = ((CraftPlayer)player).getHandle();
+        ClientboundPlayerInfoPacket packet = new ClientboundPlayerInfoPacket(ClientboundPlayerInfoPacket.Action.UPDATE_GAME_MODE, p);
         try {
-            Field packetField = packet.getClass().getDeclaredField("b");
+            Field packetField = packet.getClass().getDeclaredField("b"); // Mojang: passengers (strings are not remapped)
             packetField.setAccessible(true);
-            ArrayList<PacketPlayOutPlayerInfo.PlayerInfoData> list = Lists.newArrayList();
-            list.add(new PacketPlayOutPlayerInfo.PlayerInfoData(p.getProfile(), 0, net.minecraft.world.level.EnumGamemode.b, p.getPlayerListName()));
+            ArrayList<ClientboundPlayerInfoPacket.PlayerUpdate> list = Lists.newArrayList();
+            list.add(new ClientboundPlayerInfoPacket.PlayerUpdate(p.getGameProfile(), 0, GameType.CREATIVE, p.getTabListDisplayName()));
             packetField.set(packet, list);
-            p.b.sendPacket(packet);
-            PacketPlayOutGameStateChange packetPlayOutGameStateChange = new PacketPlayOutGameStateChange(PacketPlayOutGameStateChange.d, 3f);
-            p.b.sendPacket(packetPlayOutGameStateChange);
+            p.connection.send(packet);
+            ClientboundGameEventPacket packetPlayOutGameStateChange = new ClientboundGameEventPacket(ClientboundGameEventPacket.CHANGE_GAME_MODE, 3f);
+            p.connection.send(packetPlayOutGameStateChange);
         } catch (NoSuchFieldException | IllegalAccessException e) {
             e.printStackTrace();
         }
@@ -133,76 +141,76 @@ public class VersionHandler extends Version {
     @Override
     public void equip(LivingEntity livingEntity, ItemSlot itemSlot, ItemStack itemStack) {
         if(itemStack == null) return;
-        ArrayList<Pair<EnumItemSlot, net.minecraft.world.item.ItemStack>> list = new ArrayList<>();
+        ArrayList<Pair<EquipmentSlot, net.minecraft.world.item.ItemStack>> list = new ArrayList<>();
         switch (itemSlot){
             case MAIN_HAND:
-                list.add(new Pair<>(EnumItemSlot.a, CraftItemStack.asNMSCopy(itemStack)));
+                list.add(new Pair<>(EquipmentSlot.MAINHAND, CraftItemStack.asNMSCopy(itemStack)));
                 break;
             case OFF_HAND:
-                list.add(new Pair<>(EnumItemSlot.b, CraftItemStack.asNMSCopy(itemStack)));
+                list.add(new Pair<>(EquipmentSlot.OFFHAND, CraftItemStack.asNMSCopy(itemStack)));
                 break;
             case BOOTS:
-                list.add(new Pair<>(EnumItemSlot.c, CraftItemStack.asNMSCopy(itemStack)));
+                list.add(new Pair<>(EquipmentSlot.FEET, CraftItemStack.asNMSCopy(itemStack)));
                 break;
             case LEGGINGS:
-                list.add(new Pair<>(EnumItemSlot.d, CraftItemStack.asNMSCopy(itemStack)));
+                list.add(new Pair<>(EquipmentSlot.LEGS, CraftItemStack.asNMSCopy(itemStack)));
                 break;
             case CHESTPLATE:
-                list.add(new Pair<>(EnumItemSlot.e, CraftItemStack.asNMSCopy(itemStack)));
+                list.add(new Pair<>(EquipmentSlot.CHEST, CraftItemStack.asNMSCopy(itemStack)));
                 break;
             case HELMET:
-                list.add(new Pair<>(EnumItemSlot.f, CraftItemStack.asNMSCopy(itemStack)));
+                list.add(new Pair<>(EquipmentSlot.HEAD, CraftItemStack.asNMSCopy(itemStack)));
                 break;
         }
         //for(Player p : Bukkit.getOnlinePlayers()){
         for(Player p : Bukkit.getOnlinePlayers()){
-            PlayerConnection connection = ((CraftPlayer)p).getHandle().b;
-            connection.sendPacket(new PacketPlayOutEntityEquipment(livingEntity.getEntityId(), list));
+            ServerGamePacketListenerImpl connection = ((CraftPlayer)p).getHandle().connection;
+            connection.send(new ClientboundSetEquipmentPacket(livingEntity.getEntityId(), list));
         }
     }
 
     @Override
     public void updateTitle(Player player, String title) {
-        EntityPlayer entityPlayer = ((CraftPlayer)player).getHandle();
+        ServerPlayer entityPlayer = ((CraftPlayer)player).getHandle();
         if(player.getOpenInventory().getTopInventory().getType() != InventoryType.CHEST) return;
-        PacketPlayOutOpenWindow packet = null;
+        ClientboundOpenScreenPacket packet = null;
         switch (player.getOpenInventory().getTopInventory().getSize()/9){
             case 1:
-                packet = new PacketPlayOutOpenWindow(entityPlayer.bV.j, Containers.a, new ChatMessage(title));
+                packet = new ClientboundOpenScreenPacket(entityPlayer.containerMenu.containerId, MenuType.GENERIC_9x1, new TranslatableComponent(title));
                 break;
             case 2:
-                packet = new PacketPlayOutOpenWindow(entityPlayer.bV.j, Containers.b, new ChatMessage(title));
+                packet = new ClientboundOpenScreenPacket(entityPlayer.containerMenu.containerId, MenuType.GENERIC_9x2, new TranslatableComponent(title));
                 break;
             case 3:
-                packet = new PacketPlayOutOpenWindow(entityPlayer.bV.j, Containers.c, new ChatMessage(title));
+                packet = new ClientboundOpenScreenPacket(entityPlayer.containerMenu.containerId, MenuType.GENERIC_9x3, new TranslatableComponent(title));
                 break;
             case 4:
-                packet = new PacketPlayOutOpenWindow(entityPlayer.bV.j, Containers.d, new ChatMessage(title));
+                packet = new ClientboundOpenScreenPacket(entityPlayer.containerMenu.containerId, MenuType.GENERIC_9x4, new TranslatableComponent(title));
                 break;
             case 5:
-                packet = new PacketPlayOutOpenWindow(entityPlayer.bV.j, Containers.e, new ChatMessage(title));
+                packet = new ClientboundOpenScreenPacket(entityPlayer.containerMenu.containerId, MenuType.GENERIC_9x5, new TranslatableComponent(title));
                 break;
             case 6:
-                packet = new PacketPlayOutOpenWindow(entityPlayer.bV.j, Containers.f, new ChatMessage(title));
+                packet = new ClientboundOpenScreenPacket(entityPlayer.containerMenu.containerId, MenuType.GENERIC_9x6, new TranslatableComponent(title));
                 break;
         }
         if(packet == null) return;
-        entityPlayer.b.sendPacket(packet);
-        entityPlayer.bV.updateInventory();
+        entityPlayer.connection.send(packet);
+        entityPlayer.containerMenu.sendAllDataToRemote();
     }
 
     @Override
     public void setCamera(Player player, Entity entity) {
         net.minecraft.world.entity.Entity e = ((CraftEntity)entity).getHandle();
-        EntityPlayer entityPlayer = ((CraftPlayer)player).getHandle();
-        entityPlayer.b.sendPacket(new PacketPlayOutCamera(e));
+        ServerPlayer entityPlayer = ((CraftPlayer)player).getHandle();
+        entityPlayer.connection.send(new ClientboundSetCameraPacket(e));
     }
 
     @Override
     public ItemStack setNBTCosmetic(ItemStack itemStack, String key) {
         if(itemStack == null) return null;
         net.minecraft.world.item.ItemStack itemCosmetic = CraftItemStack.asNMSCopy(itemStack);
-        itemCosmetic.getOrCreateTag().setString("magic_cosmetic", key);
+        itemCosmetic.getOrCreateTag().putString("magic_cosmetic", key);
         return CraftItemStack.asBukkitCopy(itemCosmetic);
     }
 
@@ -215,64 +223,64 @@ public class VersionHandler extends Version {
 
     @Override
     public PufferFish spawnFakePuffer(Location location) {
-        EntityPufferFish entityPufferFish = new EntityPufferFish(EntityTypes.at, ((CraftWorld)location.getWorld()).getHandle());
-        entityPufferFish.setLocation(location.getX(), location.getY(), location.getZ(), location.getYaw(), location.getPitch());
+        Pufferfish entityPufferFish = new Pufferfish(EntityType.PUFFERFISH, ((CraftWorld)location.getWorld()).getHandle());
+        entityPufferFish.absMoveTo(location.getX(), location.getY(), location.getZ(), location.getYaw(), location.getPitch());
         return (PufferFish) entityPufferFish.getBukkitEntity();
     }
 
     @Override
     public ArmorStand spawnArmorStand(Location location) {
-        EntityArmorStand entityPufferFish = new EntityArmorStand(EntityTypes.c, ((CraftWorld)location.getWorld()).getHandle());
-        entityPufferFish.setLocation(location.getX(), location.getY(), location.getZ(), location.getYaw(), location.getPitch());
+        net.minecraft.world.entity.decoration.ArmorStand entityPufferFish = new net.minecraft.world.entity.decoration.ArmorStand(EntityType.ARMOR_STAND, ((CraftWorld)location.getWorld()).getHandle());
+        entityPufferFish.absMoveTo(location.getX(), location.getY(), location.getZ(), location.getYaw(), location.getPitch());
         return (ArmorStand) entityPufferFish.getBukkitEntity();
     }
 
     @Override
     public void showEntity(LivingEntity entity, Player... viewers) {
-        EntityLiving entityClient = ((CraftLivingEntity) entity).getHandle();
+        net.minecraft.world.entity.LivingEntity entityClient = ((CraftLivingEntity) entity).getHandle();
         entityClient.setInvisible(true);
-        DataWatcher dataWatcher = entityClient.getDataWatcher();
-        PacketPlayOutSpawnEntity packet = new PacketPlayOutSpawnEntity(entityClient);
-        PacketPlayOutEntityMetadata metadata = new PacketPlayOutEntityMetadata(entity.getEntityId(), dataWatcher, true);
+        SynchedEntityData dataWatcher = entityClient.getEntityData();
+        ClientboundAddEntityPacket packet = new ClientboundAddEntityPacket(entityClient);
+        ClientboundSetEntityDataPacket metadata = new ClientboundSetEntityDataPacket(entity.getEntityId(), dataWatcher, true);
         for(Player viewer : viewers) {
-            EntityPlayer view = ((CraftPlayer)viewer).getHandle();
-            view.b.sendPacket(packet);
-            view.b.sendPacket(metadata);
+            ServerPlayer view = ((CraftPlayer)viewer).getHandle();
+            view.connection.send(packet);
+            view.connection.send(metadata);
         }
     }
 
     @Override
     public void despawnFakeEntity(Entity entity, Player... viewers) {
-        PacketPlayOutEntityDestroy packet = new PacketPlayOutEntityDestroy(entity.getEntityId());
+        ClientboundRemoveEntitiesPacket packet = new ClientboundRemoveEntitiesPacket(entity.getEntityId());
         for(Player viewer : viewers) {
-            EntityPlayer view = ((CraftPlayer)viewer).getHandle();
-            view.b.sendPacket(packet);
+            ServerPlayer view = ((CraftPlayer)viewer).getHandle();
+            view.connection.send(packet);
         }
     }
 
     @Override
     public void attachFakeEntity(Entity entity, Entity leashed, Player... viewers) {
-        EntityPlayer entityPlayer = ((CraftPlayer) entity).getHandle();
-        PacketPlayOutAttachEntity packet = new PacketPlayOutAttachEntity(((CraftEntity)leashed).getHandle(), entityPlayer);
+        ServerPlayer entityPlayer = ((CraftPlayer) entity).getHandle();
+        ClientboundSetEntityLinkPacket packet = new ClientboundSetEntityLinkPacket(((CraftEntity)leashed).getHandle(), entityPlayer);
         for(Player viewer : viewers) {
-            EntityPlayer view = ((CraftPlayer)viewer).getHandle();
-            view.b.sendPacket(packet);
+            ServerPlayer view = ((CraftPlayer)viewer).getHandle();
+            view.connection.send(packet);
         }
     }
 
     @Override
     public void updatePositionFakeEntity(Entity leashed, Location location) {
         net.minecraft.world.entity.Entity entity = ((CraftEntity)leashed).getHandle();
-        entity.setLocation(location.getX(), location.getY(), location.getZ(), location.getYaw(), location.getPitch());
+        entity.absMoveTo(location.getX(), location.getY(), location.getZ(), location.getYaw(), location.getPitch());
     }
 
     @Override
     public void teleportFakeEntity(Entity leashed, Set<Player> viewers) {
         net.minecraft.world.entity.Entity entity = ((CraftEntity)leashed).getHandle();
-        PacketPlayOutEntityTeleport packet = new PacketPlayOutEntityTeleport(entity);
+        ClientboundTeleportEntityPacket packet = new ClientboundTeleportEntityPacket(entity);
         for(Player viewer : viewers) {
-            EntityPlayer view = ((CraftPlayer)viewer).getHandle();
-            view.b.sendPacket(packet);
+            ServerPlayer view = ((CraftPlayer)viewer).getHandle();
+            view.connection.send(packet);
         }
     }
 
@@ -281,19 +289,19 @@ public class VersionHandler extends Version {
         net.minecraft.world.item.ItemStack copy = CraftItemStack.asNMSCopy(itemToCopy);
         if(!copy.hasTag()) return cosmetic;
         net.minecraft.world.item.ItemStack cosmeticItem = CraftItemStack.asNMSCopy(cosmetic);
-        for(String key : copy.getTag().getKeys()){
+        for(String key : copy.getTag().getAllKeys()){
             if(key.equals("display") || key.equals("CustomModelData")) continue;
             if(key.equals("PublicBukkitValues")) {
-                NBTTagCompound compound = copy.getTag().getCompound(key);
-                NBTTagCompound realCompound = cosmeticItem.getTag().getCompound(key);
-                Set<String> keys = compound.getKeys();
+                CompoundTag compound = copy.getTag().getCompound(key);
+                CompoundTag realCompound = cosmeticItem.getTag().getCompound(key);
+                Set<String> keys = compound.getAllKeys();
                 for (String compoundKey : keys){
-                    realCompound.set(compoundKey, compound.get(compoundKey));
+                    realCompound.put(compoundKey, compound.get(compoundKey));
                 }
-                cosmeticItem.getOrCreateTag().set(key, realCompound);
+                cosmeticItem.getOrCreateTag().put(key, realCompound);
                 continue;
             }
-            cosmeticItem.getOrCreateTag().set(key, copy.getTag().get(key));
+            cosmeticItem.getOrCreateTag().put(key, copy.getTag().get(key));
         }
         return CraftItemStack.asBukkitCopy(cosmeticItem);
     }
@@ -303,21 +311,21 @@ public class VersionHandler extends Version {
         if(!copy.hasTag()) return itemStack;
         net.minecraft.world.item.ItemStack realItem = CraftItemStack.asNMSCopy(itemStack);
         if(!realItem.hasTag()) return itemStack;
-        for(String key : copy.getTag().getKeys()){
+        for(String key : copy.getTag().getAllKeys()){
             if(key.equals("display") || key.equals("CustomModelData")) continue;
             if(key.equals("PublicBukkitValues")) {
-                NBTTagCompound compound = copy.getTag().getCompound(key);
-                NBTTagCompound realCompound = realItem.getTag().getCompound(key);
-                Set<String> keys = compound.getKeys();
+                CompoundTag compound = copy.getTag().getCompound(key);
+                CompoundTag realCompound = realItem.getTag().getCompound(key);
+                Set<String> keys = compound.getAllKeys();
                 for (String compoundKey : keys){
-                    if(!realCompound.hasKey(compoundKey)) continue;
-                    realCompound.set(compoundKey, compound.get(compoundKey));
+                    if(!realCompound.contains(compoundKey)) continue;
+                    realCompound.put(compoundKey, compound.get(compoundKey));
                 }
-                realItem.getTag().set(key, realCompound);
+                realItem.getTag().put(key, realCompound);
                 continue;
             }
-            if(!realItem.getTag().hasKey(key)) continue;
-            realItem.getTag().set(key, copy.getTag().get(key));
+            if(!realItem.getTag().contains(key)) continue;
+            realItem.getTag().put(key, copy.getTag().get(key));
         }
         return CraftItemStack.asBukkitCopy(realItem);
     }
@@ -344,8 +352,8 @@ public class VersionHandler extends Version {
 
     @Override
     public IRangeManager createRangeManager(Entity entity) {
-        WorldServer level = ((CraftWorld)entity.getWorld()).getHandle();
-        PlayerChunkMap.EntityTracker trackedEntity = level.getChunkProvider().a.G.get(entity.getEntityId());
+        ServerLevel level = ((CraftWorld)entity.getWorld()).getHandle();
+        ChunkMap.TrackedEntity trackedEntity = level.getChunkProvider().chunkMap.G.get(entity.getEntityId());
         return new RangeManager(trackedEntity);
     }
 }
