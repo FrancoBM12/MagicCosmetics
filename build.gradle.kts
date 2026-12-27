@@ -6,7 +6,7 @@ plugins {
 }
 
 /**
- * NMS modules. To support a new version: create the folder, add a line here and a case in
+ * NMS modules. To support a new version: create the folder in nms/, add a line here and a case in
  * MagicCosmetics#onEnable.
  *
  *  - mojangMapped = false: the code uses Spigot names (EntityPlayer, PlayerConnection...).
@@ -42,7 +42,8 @@ allprojects {
     version = "1.4-SNAPSHOT"
 }
 
-subprojects {
+// ":nms" is only a folder.
+configure(subprojects.filter { it.path != ":nms" }) {
     apply(plugin = "java-library")
 
     repositories {
@@ -101,7 +102,7 @@ abstract class RemapToSpigot : DefaultTask() {
 }
 
 nmsModules.forEach { (name, nms) ->
-    project(":$name") {
+    project(":nms:$name") {
         val mc = "${nms.minecraft}-R0.1-SNAPSHOT"
 
         java.toolchain.languageVersion = JavaLanguageVersion.of(nms.java)

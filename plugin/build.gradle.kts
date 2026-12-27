@@ -28,11 +28,11 @@ dependencies {
     implementation(project(":bungeecord"))
     implementation(project(":velocity"))
     @Suppress("UNCHECKED_CAST")
-    (rootProject.extra["nmsModules"] as Set<String>).forEach { implementation(project(":$it")) }
+    (rootProject.extra["nmsModules"] as Set<String>).forEach { implementation(project(":nms:$it")) }
     implementation("com.zaxxer:HikariCP:5.0.1")
     implementation("org.slf4j:slf4j-api:2.0.0-alpha1")
 
-    // Provided by the server. This module must not use NMS: that goes in the v1_xx_Rx modules.
+    // Provided by the server. This module must not use NMS: that goes in the nms/ modules.
     compileOnly("org.spigotmc:spigot-api:1.19.3-R0.1-SNAPSHOT")
     compileOnly("com.mojang:authlib:2.3.31") { isTransitive = false }
     compileOnly("commons-lang:commons-lang:2.6")
