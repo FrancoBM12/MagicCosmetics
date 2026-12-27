@@ -250,7 +250,7 @@ public class NPCHandler extends NPC {
         leashed.moveTo(location.getX(), location.getY(), location.getZ(), location.getYaw(), location.getPitch());
         this.bigHead = bigHead;
         if(isBigHead()){
-            balloon.setRightArmPose(new Rotations(balloon.leftArmPose.getX(), 0, 0));
+            balloon.setRightArmPose(new Rotations(balloon.rightArmPose.getX(), 0, 0));
         }
         connection.send(new ClientboundAddMobPacket(balloon));
         connection.send(new ClientboundAddMobPacket(leashed));
@@ -401,14 +401,14 @@ public class NPCHandler extends NPC {
         }
         if (!rotateLoop) {
             rot += 0.01;
-            balloon.setRightArmPose(new Rotations(balloon.leftArmPose.getX() - 0.5f, balloon.leftArmPose.getY(), balloon.leftArmPose.getZ() + rotate));
+            balloon.setRightArmPose(new Rotations(balloon.rightArmPose.getX() - 0.5f, balloon.rightArmPose.getY(), balloon.rightArmPose.getZ() + rotate));
             //armorStand.setHeadPose(armorStand.getHeadPose().add(0, 0, rotate).subtract(0.008, 0, 0));
             if (rot > 0.20) {
                 rotateLoop = true;
             }
         } else {
             rot -= 0.01;
-            balloon.setRightArmPose(new Rotations(balloon.leftArmPose.getX() + 0.5f, balloon.leftArmPose.getY(), balloon.leftArmPose.getZ() + rotate));
+            balloon.setRightArmPose(new Rotations(balloon.rightArmPose.getX() + 0.5f, balloon.rightArmPose.getY(), balloon.rightArmPose.getZ() + rotate));
             //armorStand.setHeadPose(armorStand.getHeadPose().add(0.008, 0, rotate));//.subtract(0.006, 0, 0));
             if (rot < -0.20) {
                 rotateLoop = false;

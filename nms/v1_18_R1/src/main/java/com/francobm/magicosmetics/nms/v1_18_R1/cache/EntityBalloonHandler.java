@@ -60,7 +60,7 @@ public class EntityBalloonHandler extends EntityBalloon {
         armorStand.setMarker(true); //Marker
         this.bigHead = bigHead;
         if(isBigHead()){
-            armorStand.setRightArmPose(new Rotations(armorStand.leftArmPose.getX(), 0, 0));
+            armorStand.setRightArmPose(new Rotations(armorStand.rightArmPose.getX(), 0, 0));
         }
         leashed = new Pufferfish(EntityType.PUFFERFISH, world);
         leashed.collides = false;
@@ -333,14 +333,14 @@ public class EntityBalloonHandler extends EntityBalloon {
 
             if (!rotateLoop) {
                 rot += 0.01;
-                armorStand.setRightArmPose(new Rotations(armorStand.leftArmPose.getX() - 0.5f, armorStand.leftArmPose.getY(), armorStand.leftArmPose.getZ() + rotate));
+                armorStand.setRightArmPose(new Rotations(armorStand.rightArmPose.getX() - 0.5f, armorStand.rightArmPose.getY(), armorStand.rightArmPose.getZ() + rotate));
                 //armorStand.setHeadPose(armorStand.getHeadPose().add(0, 0, rotate).subtract(0.008, 0, 0));
                 if (rot > 0.20) {
                     rotateLoop = true;
                 }
             } else {
                 rot -= 0.01;
-                armorStand.setRightArmPose(new Rotations(armorStand.leftArmPose.getX() + 0.5f, armorStand.leftArmPose.getY(), armorStand.leftArmPose.getZ() + rotate));
+                armorStand.setRightArmPose(new Rotations(armorStand.rightArmPose.getX() + 0.5f, armorStand.rightArmPose.getY(), armorStand.rightArmPose.getZ() + rotate));
                 //armorStand.setHeadPose(armorStand.getHeadPose().add(0.008, 0, rotate));//.subtract(0.006, 0, 0));
                 if (rot < -0.20) {
                     rotateLoop = false;
@@ -368,14 +368,14 @@ public class EntityBalloonHandler extends EntityBalloon {
         if(distance1.distanceSquared(distance2) > SQUARED_WALKING){
             if(!heightLoop){
                 height += 0.01;
-                armorStand.setRightArmPose(new Rotations(armorStand.leftArmPose.getX() - 0.8f, armorStand.leftArmPose.getY(), armorStand.leftArmPose.getZ()));
+                armorStand.setRightArmPose(new Rotations(armorStand.rightArmPose.getX() - 0.8f, armorStand.rightArmPose.getY(), armorStand.rightArmPose.getZ()));
                 //((ArmorStand)armorStand.getBukkitEntity()).setHeadPose(((ArmorStand)armorStand.getBukkitEntity()).getHeadPose().subtract(0.022, 0, 0));
                 if(height > 0.10) heightLoop = true;
             }
         }else{
             if (heightLoop) {
                 height -= 0.01;
-                armorStand.setRightArmPose(new Rotations(armorStand.leftArmPose.getX() + 0.8f, armorStand.leftArmPose.getY(), armorStand.leftArmPose.getZ()));
+                armorStand.setRightArmPose(new Rotations(armorStand.rightArmPose.getX() + 0.8f, armorStand.rightArmPose.getY(), armorStand.rightArmPose.getZ()));
                 //((ArmorStand)armorStand.getBukkitEntity()).setHeadPose(((ArmorStand)armorStand.getBukkitEntity()).getHeadPose().add(0.022, 0, 0));
                 if (height < (-0.10 + 0)) heightLoop = false;
                 return;
@@ -421,13 +421,13 @@ public class EntityBalloonHandler extends EntityBalloon {
         if(!rotation) return;
         switch (rotationType){
             case RIGHT:
-                armorStand.setRightArmPose(new Rotations(armorStand.leftArmPose.getX(), armorStand.leftArmPose.getY() + rotate, armorStand.leftArmPose.getZ()));
+                armorStand.setRightArmPose(new Rotations(armorStand.rightArmPose.getX(), armorStand.rightArmPose.getY() + rotate, armorStand.rightArmPose.getZ()));
                 break;
             case UP:
-                armorStand.setRightArmPose(new Rotations(armorStand.leftArmPose.getX() + rotate, armorStand.leftArmPose.getY(), armorStand.leftArmPose.getZ()));
+                armorStand.setRightArmPose(new Rotations(armorStand.rightArmPose.getX() + rotate, armorStand.rightArmPose.getY(), armorStand.rightArmPose.getZ()));
                 break;
             case ALL:
-                armorStand.setRightArmPose(new Rotations(armorStand.leftArmPose.getX() + rotate, armorStand.leftArmPose.getY() + rotate, armorStand.leftArmPose.getZ()));
+                armorStand.setRightArmPose(new Rotations(armorStand.rightArmPose.getX() + rotate, armorStand.rightArmPose.getY() + rotate, armorStand.rightArmPose.getZ()));
                 break;
         }
         for(UUID uuid : players){

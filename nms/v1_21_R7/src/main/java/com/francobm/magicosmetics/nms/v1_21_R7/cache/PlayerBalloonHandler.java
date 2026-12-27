@@ -63,7 +63,7 @@ public class PlayerBalloonHandler extends PlayerBalloon {
         armorStand.setMarker(true); //Marker
         this.bigHead = bigHead;
         if(isBigHead()){
-            armorStand.setRightArmPose(new Rotations(armorStand.getRightLegPose().x(), 0, 0));
+            armorStand.setRightArmPose(new Rotations(armorStand.getRightArmPose().x(), 0, 0));
         }
         leashed = new Pufferfish(EntityType.PUFFERFISH, world);
         leashed.collides = false;
@@ -227,14 +227,14 @@ public class PlayerBalloonHandler extends PlayerBalloon {
         teleport(standToLoc);
         if (!rotateLoop) {
             rot += 0.02;
-            armorStand.setHeadPose(new Rotations(armorStand.getRightArmPose().x() - 0.5f, armorStand.getRightArmPose().y(), armorStand.getRightArmPose().z() + rotate));
+            armorStand.setHeadPose(new Rotations(armorStand.getHeadPose().x() - 0.5f, armorStand.getHeadPose().y(), armorStand.getHeadPose().z() + rotate));
             //armorStand.setHeadPose(armorStand.getHeadPose().add(0, 0, rotate).subtract(0.008, 0, 0));
             if (rot > 0.20) {
                 rotateLoop = true;
             }
         } else {
             rot -= 0.02;
-            armorStand.setHeadPose(new Rotations(armorStand.getRightArmPose().x() + 0.5f, armorStand.getRightArmPose().y(), armorStand.getRightArmPose().z() + rotate));
+            armorStand.setHeadPose(new Rotations(armorStand.getHeadPose().x() + 0.5f, armorStand.getHeadPose().y(), armorStand.getHeadPose().z() + rotate));
             //armorStand.setHeadPose(armorStand.getHeadPose().add(0.008, 0, rotate));//.subtract(0.006, 0, 0));
             if (rot < -0.20) {
                 rotateLoop = false;
@@ -242,7 +242,7 @@ public class PlayerBalloonHandler extends PlayerBalloon {
         }
         if (heightLoop) {
             height -= 0.01;
-            armorStand.setHeadPose(new Rotations(armorStand.getRightArmPose().x() + 0.8f, armorStand.getRightArmPose().y(), armorStand.getRightArmPose().z()));
+            armorStand.setHeadPose(new Rotations(armorStand.getHeadPose().x() + 0.8f, armorStand.getHeadPose().y(), armorStand.getHeadPose().z()));
             //((ArmorStand)armorStand.getBukkitEntity()).setHeadPose(((ArmorStand)armorStand.getBukkitEntity()).getHeadPose().add(0.022, 0, 0));
             if (height < (-0.10 + 0)) heightLoop = false;
             return;
@@ -328,14 +328,14 @@ public class PlayerBalloonHandler extends PlayerBalloon {
 
             if (!rotateLoop) {
                 rot += 0.01;
-                armorStand.setHeadPose(new Rotations(armorStand.getRightArmPose().x() - 0.5f, armorStand.getRightArmPose().y(), armorStand.getRightArmPose().z() + rotate));
+                armorStand.setHeadPose(new Rotations(armorStand.getHeadPose().x() - 0.5f, armorStand.getHeadPose().y(), armorStand.getHeadPose().z() + rotate));
                 //armorStand.setHeadPose(armorStand.getHeadPose().add(0, 0, rotate).subtract(0.008, 0, 0));
                 if (rot > 0.20) {
                     rotateLoop = true;
                 }
             } else {
                 rot -= 0.01;
-                armorStand.setHeadPose(new Rotations(armorStand.getRightArmPose().x() + 0.5f, armorStand.getRightArmPose().y(), armorStand.getRightArmPose().z() + rotate));
+                armorStand.setHeadPose(new Rotations(armorStand.getHeadPose().x() + 0.5f, armorStand.getHeadPose().y(), armorStand.getHeadPose().z() + rotate));
                 //armorStand.setHeadPose(armorStand.getHeadPose().add(0.008, 0, rotate));//.subtract(0.006, 0, 0));
                 if (rot < -0.20) {
                     rotateLoop = false;
@@ -362,14 +362,14 @@ public class PlayerBalloonHandler extends PlayerBalloon {
         if(distance1.distanceSquared(distance2) > SQUARED_WALKING){
             if(!heightLoop){
                 height += 0.01;
-                armorStand.setHeadPose(new Rotations(armorStand.getRightArmPose().x() - 0.8f, armorStand.getRightArmPose().y(), armorStand.getRightArmPose().z()));
+                armorStand.setHeadPose(new Rotations(armorStand.getHeadPose().x() - 0.8f, armorStand.getHeadPose().y(), armorStand.getHeadPose().z()));
                 //((ArmorStand)armorStand.getBukkitEntity()).setHeadPose(((ArmorStand)armorStand.getBukkitEntity()).getHeadPose().subtract(0.022, 0, 0));
                 if(height > 0.10) heightLoop = true;
             }
         }else{
             if (heightLoop) {
                 height -= 0.01;
-                armorStand.setHeadPose(new Rotations(armorStand.getRightArmPose().x() + 0.8f, armorStand.getRightArmPose().y(), armorStand.getRightArmPose().z()));
+                armorStand.setHeadPose(new Rotations(armorStand.getHeadPose().x() + 0.8f, armorStand.getHeadPose().y(), armorStand.getHeadPose().z()));
                 //((ArmorStand)armorStand.getBukkitEntity()).setHeadPose(((ArmorStand)armorStand.getBukkitEntity()).getHeadPose().add(0.022, 0, 0));
                 if (height < (-0.10 + 0)) heightLoop = false;
                 return;
@@ -431,14 +431,14 @@ public class PlayerBalloonHandler extends PlayerBalloon {
 
             if (!rotateLoop) {
                 rot += 0.01;
-                armorStand.setRightArmPose(new Rotations(armorStand.getRightLegPose().x() - 0.5f, armorStand.getRightLegPose().y(), armorStand.getRightLegPose().z() + rotate));
+                armorStand.setRightArmPose(new Rotations(armorStand.getRightArmPose().x() - 0.5f, armorStand.getRightArmPose().y(), armorStand.getRightArmPose().z() + rotate));
                 //armorStand.setHeadPose(armorStand.getHeadPose().add(0, 0, rotate).subtract(0.008, 0, 0));
                 if (rot > 0.20) {
                     rotateLoop = true;
                 }
             } else {
                 rot -= 0.01;
-                armorStand.setRightArmPose(new Rotations(armorStand.getRightLegPose().x() + 0.5f, armorStand.getRightLegPose().y(), armorStand.getRightLegPose().z() + rotate));
+                armorStand.setRightArmPose(new Rotations(armorStand.getRightArmPose().x() + 0.5f, armorStand.getRightArmPose().y(), armorStand.getRightArmPose().z() + rotate));
                 //armorStand.setHeadPose(armorStand.getHeadPose().add(0.008, 0, rotate));//.subtract(0.006, 0, 0));
                 if (rot < -0.20) {
                     rotateLoop = false;
@@ -465,14 +465,14 @@ public class PlayerBalloonHandler extends PlayerBalloon {
         if(distance1.distanceSquared(distance2) > SQUARED_WALKING){
             if(!heightLoop){
                 height += 0.01;
-                armorStand.setRightArmPose(new Rotations(armorStand.getRightLegPose().x() - 0.8f, armorStand.getRightLegPose().y(), armorStand.getRightLegPose().z()));
+                armorStand.setRightArmPose(new Rotations(armorStand.getRightArmPose().x() - 0.8f, armorStand.getRightArmPose().y(), armorStand.getRightArmPose().z()));
                 //((ArmorStand)armorStand.getBukkitEntity()).setHeadPose(((ArmorStand)armorStand.getBukkitEntity()).getHeadPose().subtract(0.022, 0, 0));
                 if(height > 0.10) heightLoop = true;
             }
         }else{
             if (heightLoop) {
                 height -= 0.01;
-                armorStand.setRightArmPose(new Rotations(armorStand.getRightLegPose().x() + 0.8f, armorStand.getRightLegPose().y(), armorStand.getRightLegPose().z()));
+                armorStand.setRightArmPose(new Rotations(armorStand.getRightArmPose().x() + 0.8f, armorStand.getRightArmPose().y(), armorStand.getRightArmPose().z()));
                 //((ArmorStand)armorStand.getBukkitEntity()).setHeadPose(((ArmorStand)armorStand.getBukkitEntity()).getHeadPose().add(0.022, 0, 0));
                 if (height < (-0.10 + 0)) heightLoop = false;
                 return;
@@ -495,13 +495,13 @@ public class PlayerBalloonHandler extends PlayerBalloon {
         if(!rotation) return;
         switch (rotationType) {
             case RIGHT:
-                armorStand.setHeadPose(new Rotations(armorStand.getRightArmPose().x(), armorStand.getRightArmPose().x() + rotate, armorStand.getRightArmPose().y()));
+                armorStand.setHeadPose(new Rotations(armorStand.getHeadPose().x(), armorStand.getHeadPose().x() + rotate, armorStand.getHeadPose().y()));
                 break;
             case UP:
-                armorStand.setHeadPose(new Rotations(armorStand.getRightArmPose().x() + rotate, armorStand.getRightArmPose().x(), armorStand.getRightArmPose().y()));
+                armorStand.setHeadPose(new Rotations(armorStand.getHeadPose().x() + rotate, armorStand.getHeadPose().x(), armorStand.getHeadPose().y()));
                 break;
             case ALL:
-                armorStand.setHeadPose(new Rotations(armorStand.getRightArmPose().x() + rotate, armorStand.getRightArmPose().x() + rotate, armorStand.getRightArmPose().y()));
+                armorStand.setHeadPose(new Rotations(armorStand.getHeadPose().x() + rotate, armorStand.getHeadPose().x() + rotate, armorStand.getHeadPose().y()));
                 break;
         }
         for(UUID uuid : viewers){
@@ -518,13 +518,13 @@ public class PlayerBalloonHandler extends PlayerBalloon {
         if(!rotation) return;
         switch (rotationType){
             case RIGHT:
-                armorStand.setRightArmPose(new Rotations(armorStand.getRightLegPose().x(), armorStand.getRightLegPose().y() + rotate, armorStand.getRightLegPose().z()));
+                armorStand.setRightArmPose(new Rotations(armorStand.getRightArmPose().x(), armorStand.getRightArmPose().y() + rotate, armorStand.getRightArmPose().z()));
                 break;
             case UP:
-                armorStand.setRightArmPose(new Rotations(armorStand.getRightLegPose().x() + rotate, armorStand.getRightLegPose().y(), armorStand.getRightLegPose().z()));
+                armorStand.setRightArmPose(new Rotations(armorStand.getRightArmPose().x() + rotate, armorStand.getRightArmPose().y(), armorStand.getRightArmPose().z()));
                 break;
             case ALL:
-                armorStand.setRightArmPose(new Rotations(armorStand.getRightLegPose().x() + rotate, armorStand.getRightLegPose().y() + rotate, armorStand.getRightLegPose().z()));
+                armorStand.setRightArmPose(new Rotations(armorStand.getRightArmPose().x() + rotate, armorStand.getRightArmPose().y() + rotate, armorStand.getRightArmPose().z()));
                 break;
         }
         for(UUID uuid : viewers){
