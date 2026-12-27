@@ -1,6 +1,7 @@
 package com.francobm.magicosmetics.nms.v1_19_R1.cache;
 
 import com.francobm.magicosmetics.cache.RotationType;
+import com.francobm.magicosmetics.nms.balloon.BalloonMotion;
 import com.francobm.magicosmetics.nms.balloon.PlayerBalloon;
 import com.mojang.datafixers.util.Pair;
 import net.minecraft.core.Rotations;
@@ -39,7 +40,6 @@ public class PlayerBalloonHandler extends PlayerBalloon {
     private final LivingEntity leashed;
     private final double distance;
     private final double SQUARED_WALKING;
-    private final double SQUARED_DISTANCE;
 
     public PlayerBalloonHandler(Player p, double space, double distance, boolean bigHead, boolean invisibleLeash) {
         viewers = new CopyOnWriteArrayList<>(new ArrayList<>());
@@ -69,7 +69,6 @@ public class PlayerBalloonHandler extends PlayerBalloon {
         leashed.moveTo(location.getX(), location.getY(), location.getZ(), location.getYaw(), location.getPitch());
         this.space = space;
         this.SQUARED_WALKING = 5.5 * space;
-        this.SQUARED_DISTANCE = 10 * space;
     }
 
     @Override
@@ -260,8 +259,6 @@ public class PlayerBalloonHandler extends PlayerBalloon {
             p.connection.send(new ClientboundTeleportEntityPacket(armorStand));
         }
     }
-    private final double CATCH_UP_INCREMENTS = .27; //.25
-    private double CATCH_UP_INCREMENTS_DISTANCE = CATCH_UP_INCREMENTS;
     @Override
     public void update(boolean instantFollow){
         if(isBigHead()) {
@@ -280,69 +277,50 @@ public class PlayerBalloonHandler extends PlayerBalloon {
             spawn(false);
             return;
         }
-        Location playerLoc = owner.getLocation().clone().add(0, space, 0);
         Location stand = leashed.getBukkitEntity().getLocation().clone();
         Vector standDir = owner.getEyeLocation().clone().subtract(stand).toVector();
         Location distance2 = stand.clone();
         Location distance1 = owner.getLocation().clone();
 
-        if(distance1.distanceSquared(distance2) > SQUARED_WALKING){
-            Vector lineBetween = playerLoc.clone().subtract(stand).toVector();
-            if (!standDir.equals(new Vector())) {
-                standDir.normalize();
-            }
-            Vector distVec = lineBetween.clone().normalize().multiply(CATCH_UP_INCREMENTS_DISTANCE);
-            Location standTo = stand.clone().setDirection(standDir.setY(0)).add(distVec.clone());
-            Location newLocation = standTo.clone();
-            leashed.absMoveTo(newLocation.getX(), newLocation.getY(), newLocation.getZ(), newLocation.getYaw(), newLocation.getPitch());
-            armorStand.absMoveTo(newLocation.getX(), newLocation.getY() - 1.3, newLocation.getZ(), newLocation.getYaw(), newLocation.getPitch());
-        }else {
-            Vector lineBetween = playerLoc.clone().subtract(stand).toVector();
-            if (!standDir.equals(new Vector())) {
-                standDir.normalize();
-            }
-            Vector distVec = lineBetween.clone().normalize().multiply(CATCH_UP_INCREMENTS_DISTANCE);
-            double distY = distVec.getY();
-            if(owner.isSneaking()){
-                distY -= 0.13;
-            }
-            Location standToLoc = stand.clone().setDirection(standDir.setY(0)).add(0, distY, 0);
-            if (!floatLoop) {
-                y += 0.01;
-                standToLoc.add(0, 0.01, 0);
-                //standToLoc.setYaw(standToLoc.getYaw() - 3F);
-                if (y > 0.10) {
-                    floatLoop = true;
-                }
-            } else {
-                y -= 0.01;
-                standToLoc.subtract(0, 0.01, 0);
-                //standToLoc.setYaw(standToLoc.getYaw() + 3F);
-                if (y < (-0.11 + 0)) {
-                    floatLoop = false;
-                    rotate *= -1;
-                }
-            }
-
-            if (!rotateLoop) {
-                rot += 0.01;
-                armorStand.setHeadPose(new Rotations(armorStand.getHeadPose().getX() - 0.5f, armorStand.getHeadPose().getY(), armorStand.getHeadPose().getZ() + rotate));
-                //armorStand.setHeadPose(armorStand.getHeadPose().add(0, 0, rotate).subtract(0.008, 0, 0));
-                if (rot > 0.20) {
-                    rotateLoop = true;
-                }
-            } else {
-                rot -= 0.01;
-                armorStand.setHeadPose(new Rotations(armorStand.getHeadPose().getX() + 0.5f, armorStand.getHeadPose().getY(), armorStand.getHeadPose().getZ() + rotate));
-                //armorStand.setHeadPose(armorStand.getHeadPose().add(0.008, 0, rotate));//.subtract(0.006, 0, 0));
-                if (rot < -0.20) {
-                    rotateLoop = false;
-                }
-            }
-            Location newLocation = standToLoc.clone();
-            leashed.absMoveTo(newLocation.getX(), newLocation.getY(), newLocation.getZ(), newLocation.getYaw(), newLocation.getPitch());
-            armorStand.absMoveTo(newLocation.getX(), newLocation.getY() - 1.3, newLocation.getZ(), newLocation.getYaw(), newLocation.getPitch());
+        if (!standDir.equals(new Vector())) {
+            standDir.normalize();
         }
+        Location standToLoc = BalloonMotion.follow(distance1, distance2, space, SQUARED_WALKING, owner.isSneaking()).setDirection(standDir.setY(0));
+        if (!floatLoop) {
+            y += 0.01;
+            standToLoc.add(0, 0.01, 0);
+            //standToLoc.setYaw(standToLoc.getYaw() - 3F);
+            if (y > 0.10) {
+                floatLoop = true;
+            }
+        } else {
+            y -= 0.01;
+            standToLoc.subtract(0, 0.01, 0);
+            //standToLoc.setYaw(standToLoc.getYaw() + 3F);
+            if (y < (-0.11 + 0)) {
+                floatLoop = false;
+                rotate *= -1;
+            }
+        }
+
+        if (!rotateLoop) {
+            rot += 0.01;
+            armorStand.setHeadPose(new Rotations(armorStand.getHeadPose().getX() - 0.5f, armorStand.getHeadPose().getY(), armorStand.getHeadPose().getZ() + rotate));
+            //armorStand.setHeadPose(armorStand.getHeadPose().add(0, 0, rotate).subtract(0.008, 0, 0));
+            if (rot > 0.20) {
+                rotateLoop = true;
+            }
+        } else {
+            rot -= 0.01;
+            armorStand.setHeadPose(new Rotations(armorStand.getHeadPose().getX() + 0.5f, armorStand.getHeadPose().getY(), armorStand.getHeadPose().getZ() + rotate));
+            //armorStand.setHeadPose(armorStand.getHeadPose().add(0.008, 0, rotate));//.subtract(0.006, 0, 0));
+            if (rot < -0.20) {
+                rotateLoop = false;
+            }
+        }
+        Location newLocation = standToLoc.clone();
+        leashed.absMoveTo(newLocation.getX(), newLocation.getY(), newLocation.getZ(), newLocation.getYaw(), newLocation.getPitch());
+        armorStand.absMoveTo(newLocation.getX(), newLocation.getY() - 1.3, newLocation.getZ(), newLocation.getYaw(), newLocation.getPitch());
         for(UUID uuid : viewers){
             Player player = Bukkit.getPlayer(uuid);
             if(player == null) {
@@ -375,11 +353,6 @@ public class PlayerBalloonHandler extends PlayerBalloon {
             }
 
         }
-        if(distance1.distanceSquared(distance2) > SQUARED_DISTANCE){
-            CATCH_UP_INCREMENTS_DISTANCE += 0.01;
-        }else{
-            CATCH_UP_INCREMENTS_DISTANCE = CATCH_UP_INCREMENTS;
-        }
     }
 
     public void updateBigHead(){
@@ -391,63 +364,50 @@ public class PlayerBalloonHandler extends PlayerBalloon {
             spawn(false);
             return;
         }
-        Location playerLoc = owner.getLocation().clone().add(0, space, 0);
         Location stand = leashed.getBukkitEntity().getLocation();
         Vector standDir = owner.getEyeLocation().clone().subtract(stand).toVector();
         Location distance2 = stand.clone();
         Location distance1 = owner.getLocation().clone();
 
-        if(distance1.distanceSquared(distance2) > SQUARED_WALKING){
-            Vector lineBetween = playerLoc.clone().subtract(stand).toVector();
-            if (!standDir.equals(new Vector())) {
-                standDir.normalize();
-            }
-            Vector distVec = lineBetween.clone().normalize().multiply(CATCH_UP_INCREMENTS_DISTANCE);
-            Location standTo = stand.clone().setDirection(standDir.setY(0)).add(distVec.clone());
-            Location newLocation = standTo.clone();
-            leashed.absMoveTo(newLocation.getX(), newLocation.getY(), newLocation.getZ(), newLocation.getYaw(), newLocation.getPitch());
-            armorStand.absMoveTo(newLocation.getX(), newLocation.getY() - 1.3, newLocation.getZ(), newLocation.getYaw(), newLocation.getPitch());
-        }else {
-            if (!standDir.equals(new Vector())) {
-                standDir.normalize();
-            }
-            Location standToLoc = stand.clone().setDirection(standDir.setY(0));
-            if (!floatLoop) {
-                y += 0.01;
-                standToLoc.add(0, 0.01, 0);
-                //standToLoc.setYaw(standToLoc.getYaw() - 3F);
-                if (y > 0.10) {
-                    floatLoop = true;
-                }
-            } else {
-                y -= 0.01;
-                standToLoc.subtract(0, 0.01, 0);
-                //standToLoc.setYaw(standToLoc.getYaw() + 3F);
-                if (y < (-0.11 + 0)) {
-                    floatLoop = false;
-                    rotate *= -1;
-                }
-            }
-
-            if (!rotateLoop) {
-                rot += 0.01;
-                armorStand.setRightArmPose(new Rotations(armorStand.rightArmPose.getX() - 0.5f, armorStand.rightArmPose.getY(), armorStand.rightArmPose.getZ() + rotate));
-                //armorStand.setHeadPose(armorStand.getHeadPose().add(0, 0, rotate).subtract(0.008, 0, 0));
-                if (rot > 0.20) {
-                    rotateLoop = true;
-                }
-            } else {
-                rot -= 0.01;
-                armorStand.setRightArmPose(new Rotations(armorStand.rightArmPose.getX() + 0.5f, armorStand.rightArmPose.getY(), armorStand.rightArmPose.getZ() + rotate));
-                //armorStand.setHeadPose(armorStand.getHeadPose().add(0.008, 0, rotate));//.subtract(0.006, 0, 0));
-                if (rot < -0.20) {
-                    rotateLoop = false;
-                }
-            }
-            Location newLocation = standToLoc.clone();
-            leashed.absMoveTo(newLocation.getX(), newLocation.getY(), newLocation.getZ(), newLocation.getYaw(), newLocation.getPitch());
-            armorStand.absMoveTo(newLocation.getX(), newLocation.getY() - 1.3, newLocation.getZ(), newLocation.getYaw(), newLocation.getPitch());
+        if (!standDir.equals(new Vector())) {
+            standDir.normalize();
         }
+        Location standToLoc = BalloonMotion.follow(distance1, distance2, space, SQUARED_WALKING, false).setDirection(standDir.setY(0));
+        if (!floatLoop) {
+            y += 0.01;
+            standToLoc.add(0, 0.01, 0);
+            //standToLoc.setYaw(standToLoc.getYaw() - 3F);
+            if (y > 0.10) {
+                floatLoop = true;
+            }
+        } else {
+            y -= 0.01;
+            standToLoc.subtract(0, 0.01, 0);
+            //standToLoc.setYaw(standToLoc.getYaw() + 3F);
+            if (y < (-0.11 + 0)) {
+                floatLoop = false;
+                rotate *= -1;
+            }
+        }
+
+        if (!rotateLoop) {
+            rot += 0.01;
+            armorStand.setRightArmPose(new Rotations(armorStand.rightArmPose.getX() - 0.5f, armorStand.rightArmPose.getY(), armorStand.rightArmPose.getZ() + rotate));
+            //armorStand.setHeadPose(armorStand.getHeadPose().add(0, 0, rotate).subtract(0.008, 0, 0));
+            if (rot > 0.20) {
+                rotateLoop = true;
+            }
+        } else {
+            rot -= 0.01;
+            armorStand.setRightArmPose(new Rotations(armorStand.rightArmPose.getX() + 0.5f, armorStand.rightArmPose.getY(), armorStand.rightArmPose.getZ() + rotate));
+            //armorStand.setHeadPose(armorStand.getHeadPose().add(0.008, 0, rotate));//.subtract(0.006, 0, 0));
+            if (rot < -0.20) {
+                rotateLoop = false;
+            }
+        }
+        Location newLocation = standToLoc.clone();
+        leashed.absMoveTo(newLocation.getX(), newLocation.getY(), newLocation.getZ(), newLocation.getYaw(), newLocation.getPitch());
+        armorStand.absMoveTo(newLocation.getX(), newLocation.getY() - 1.3, newLocation.getZ(), newLocation.getYaw(), newLocation.getPitch());
         for(UUID uuid : viewers){
             Player player = Bukkit.getPlayer(uuid);
             if(player == null) {
@@ -479,11 +439,6 @@ public class PlayerBalloonHandler extends PlayerBalloon {
                 return;
             }
 
-        }
-        if(distance1.distanceSquared(distance2) > SQUARED_DISTANCE){
-            CATCH_UP_INCREMENTS_DISTANCE += 0.01;
-        }else{
-            CATCH_UP_INCREMENTS_DISTANCE = CATCH_UP_INCREMENTS;
         }
     }
 
