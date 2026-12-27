@@ -161,6 +161,18 @@ public final class MagicCosmetics extends JavaPlugin {
             case "1.21.5":
                 version = new com.francobm.magicosmetics.nms.v1_21_R4.VersionHandler();
                 break;
+            case "1.21.11":
+                version = new com.francobm.magicosmetics.nms.v1_21_R7.VersionHandler();
+                break;
+            case "26.1":
+            case "26.1.1":
+            case "26.1.2":
+            case "26.2":
+            case "26.3":
+            case "26.4":
+            case "26.4.1":
+                version = new com.francobm.magicosmetics.nms.v26_R1.VersionHandler();
+                break;
         }
         //checkIfProxy();
         if(version == null){

@@ -34,6 +34,8 @@ val nmsModules = mapOf(
     "v1_21_R2" to Nms("1.21.3", mojangMapped = true),
     "v1_21_R3" to Nms("1.21.4", mojangMapped = true),
     "v1_21_R4" to Nms("1.21.5", mojangMapped = true),
+    "v1_21_R7" to Nms("1.21.11", mojangMapped = true),
+    "v26_R1" to Nms("26.1", java = 25),
 )
 extra["nmsModules"] = nmsModules.keys
 
@@ -96,6 +98,7 @@ abstract class RemapToSpigot : DefaultTask() {
         execOps.javaexec {
             classpath(specialSource, inheritance)
             mainClass = "net.md_5.specialsource.SpecialSource"
+            maxHeapSize = "768m" // one process per module runs at the same time
             args("--live", "-q", "-i", from, "-o", to, "-m", mappings, *extra)
         }
     }
@@ -106,6 +109,10 @@ nmsModules.forEach { (name, nms) ->
         val mc = "${nms.minecraft}-R0.1-SNAPSHOT"
 
         java.toolchain.languageVersion = JavaLanguageVersion.of(nms.java)
+        // Minecraft libraries need a newer Java than the bytecode we generate.
+        configurations.named("compileClasspath") {
+            attributes.attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, nms.java)
+        }
 
         dependencies {
             implementation(project(":api"))
