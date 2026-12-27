@@ -30,7 +30,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.PositionMoveRotation;
-import net.minecraft.world.entity.Relative;
 import net.minecraft.world.entity.animal.fish.Pufferfish;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import org.bukkit.Bukkit;
@@ -310,8 +309,8 @@ public class NPCHandler extends NPC {
         leashed.absSnapTo(balloonPosition.getX(), balloonPosition.getY(), balloonPosition.getZ(), balloonPosition.getYaw(), balloonPosition.getPitch());
         balloon.absSnapTo(balloonPosition.getX(), balloonPosition.getY() - 1.3, balloonPosition.getZ(), balloonPosition.getYaw(), balloonPosition.getPitch());
         p.connection.send(new ClientboundSetEntityDataPacket(balloon.getId(), balloon.getEntityData().getNonDefaultValues()));
-        p.connection.send(new ClientboundTeleportEntityPacket(leashed.getId(), PositionMoveRotation.of(leashed), Relative.ALL,  false));
-        p.connection.send(new ClientboundTeleportEntityPacket(balloon.getId(), PositionMoveRotation.of(balloon), Relative.ALL,  false));
+        p.connection.send(new ClientboundTeleportEntityPacket(leashed.getId(), PositionMoveRotation.of(leashed), Collections.emptySet(),  false));
+        p.connection.send(new ClientboundTeleportEntityPacket(balloon.getId(), PositionMoveRotation.of(balloon), Collections.emptySet(),  false));
     }
 
     public void animationBigHead(Player player){
@@ -352,8 +351,8 @@ public class NPCHandler extends NPC {
         leashed.absSnapTo(balloonPosition.getX(), balloonPosition.getY(), balloonPosition.getZ(), balloonPosition.getYaw(), balloonPosition.getPitch());
         balloon.absSnapTo(balloonPosition.getX(), balloonPosition.getY() - 1.3, balloonPosition.getZ(), balloonPosition.getYaw(), balloonPosition.getPitch());
         p.connection.send(new ClientboundSetEntityDataPacket(balloon.getId(), balloon.getEntityData().getNonDefaultValues()));
-        p.connection.send(new ClientboundTeleportEntityPacket(leashed.getId(), PositionMoveRotation.of(leashed), Relative.ALL,  false));
-        p.connection.send(new ClientboundTeleportEntityPacket(balloon.getId(), PositionMoveRotation.of(balloon), Relative.ALL,  false));
+        p.connection.send(new ClientboundTeleportEntityPacket(leashed.getId(), PositionMoveRotation.of(leashed), Collections.emptySet(),  false));
+        p.connection.send(new ClientboundTeleportEntityPacket(balloon.getId(), PositionMoveRotation.of(balloon), Collections.emptySet(),  false));
     }
 
     @Override

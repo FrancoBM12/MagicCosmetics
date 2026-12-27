@@ -35,7 +35,6 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.PositionMoveRotation;
-import net.minecraft.world.entity.Relative;
 import net.minecraft.world.entity.animal.Pufferfish;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.component.CustomData;
@@ -64,6 +63,7 @@ import java.lang.reflect.Field;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Set;
 
 public class VersionHandler extends Version {
@@ -280,7 +280,7 @@ public class VersionHandler extends Version {
 
     public void teleportFakeEntity(Entity leashed, Set<Player> viewers) {
         net.minecraft.world.entity.Entity entity = ((CraftEntity)leashed).getHandle();
-        ClientboundTeleportEntityPacket packet = new ClientboundTeleportEntityPacket(entity.getId(), PositionMoveRotation.of(entity), Relative.ALL,  false);
+        ClientboundTeleportEntityPacket packet = new ClientboundTeleportEntityPacket(entity.getId(), PositionMoveRotation.of(entity), Collections.emptySet(),  false);
         for(Player viewer : viewers) {
             ServerPlayer view = ((CraftPlayer)viewer).getHandle();
             view.connection.send(packet);
