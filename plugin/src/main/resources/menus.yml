@@ -328,7 +328,7 @@ items:
       display: '&bSprays Menu'
       material: FEATHER
       lore:
-        - '&7Available balloons: %sprays_count%'
+        - '&7Available sprays: %sprays_count%'
       amount: 1
       glow: false
       modeldata: 10041
