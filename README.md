@@ -20,11 +20,9 @@ I designed, built and maintained it on my own, and sold it on BuiltByBit, where 
 | --- | --- |
 | `api` | Shared classes and interfaces |
 | `plugin` | Main plugin: commands, menus, storage and integrations |
-| `v1_16_R3` and other `v1_*` | Code specific to each Minecraft version |
+| `nms` | One module per Minecraft version, from 1.16 to 26.x |
 | `meg3_support`, `meg4_support` | ModelEngine 3 and 4 support |
-| `bungeecord` | Proxy support |
-
-The most recent code, including Velocity support and Minecraft 1.21 modules, is in the [`develop`](../../tree/develop) branch.
+| `bungeecord`, `velocity` | Proxy support |
 
 ## Copyright
 
