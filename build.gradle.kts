@@ -34,6 +34,8 @@ val nmsModules = mapOf(
     "v1_21_R2" to Nms("1.21.3", mojangMapped = true),
     "v1_21_R3" to Nms("1.21.4", mojangMapped = true),
     "v1_21_R4" to Nms("1.21.5", mojangMapped = true),
+    "v1_21_R5" to Nms("1.21.8", mojangMapped = true),
+    "v1_21_R6" to Nms("1.21.10", mojangMapped = true),
     "v1_21_R7" to Nms("1.21.11", mojangMapped = true),
     "v26_R1" to Nms("26.1", java = 25),
 )
