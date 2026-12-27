@@ -42,11 +42,23 @@ public class Utils {
     private static final Random random = new Random();
 
     public static boolean isNewerThan1206() {
-        return getVersion().contains("1.20.6") || getVersion().contains("1.21");
+        return isAtLeast(1, 20, 6);
+    }
+
+    /** Compares by numbers, so it also works with the 26.x versions. */
+    public static boolean isAtLeast(int major, int minor, int patch) {
+        String[] parts = getVersion().split("\\.");
+        int[] wanted = {major, minor, patch};
+        for(int i = 0; i < wanted.length; i++) {
+            int current = i < parts.length ? Integer.parseInt(parts[i]) : 0;
+            if(current != wanted[i]) return current > wanted[i];
+        }
+        return true;
     }
 
     public static String getVersion(){
-        return Bukkit.getServer().getBukkitVersion().split("-")[0];
+        // Only the numbers: forks may add more, e.g. "26.1.2.build.40-stable"
+        return Bukkit.getServer().getBukkitVersion().replaceAll("^(\\d+(?:\\.\\d+)*).*$", "$1");
     }
 
     public static boolean existPluginClass(String className) {
@@ -218,8 +230,7 @@ public class Utils {
     }
 
     public static String ChatColor(String message){
-        String version = getVersion();
-        if(version.contains("1.16") || version.contains("1.17") || version.contains("1.18") || version.contains("1.19") || version.contains("1.20") || version.contains("1.21")){
+        if(isAtLeast(1, 16, 0)){
             Matcher matcher = pattern.matcher(message);
             while(matcher.find()){
                 String color = message.substring(matcher.start(), matcher.end());
