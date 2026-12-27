@@ -1,6 +1,5 @@
 package com.francobm.magicosmetics.nms.v1_21_R4.cache;
 
-import com.francobm.magicosmetics.MagicCosmetics;
 import com.francobm.magicosmetics.cache.RotationType;
 import com.francobm.magicosmetics.nms.balloon.PlayerBalloon;
 import com.mojang.datafixers.util.Pair;
@@ -106,7 +105,6 @@ public class PlayerBalloonHandler extends PlayerBalloon {
         }
         //client settings
         viewers.add(player.getUniqueId());
-        MagicCosmetics.getInstance().getLogger().info("Spawning balloon for " + player.getName() + " in " + armorStand.getBukkitEntity().getLocation().toString() + " - " + armorStand.position());
     }
 
     @Override

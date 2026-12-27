@@ -21,7 +21,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.entity.PersistentEntitySectionManager;
+import net.minecraft.world.level.entity.LevelEntityGetter;
 import org.bukkit.Bukkit;
 import org.bukkit.craftbukkit.v1_19_R1.inventory.CraftItemStack;
 import org.bukkit.entity.Player;
@@ -29,6 +29,16 @@ import org.bukkit.entity.Player;
 import java.lang.reflect.Method;
 
 public class MCChannelHandler extends ChannelDuplexHandler {
+    private static Method entityGetter;
+
+    static {
+        for(Method method : ServerLevel.class.getMethods()) {
+            if(LevelEntityGetter.class.isAssignableFrom(method.getReturnType()) && method.getReturnType() != LevelEntityGetter.class) {
+                entityGetter = method;
+                break;
+            }
+        }
+    }
 
     private final ServerPlayer player;
 
@@ -139,8 +149,17 @@ public class MCChannelHandler extends ChannelDuplexHandler {
     }
 
     protected org.bukkit.entity.Entity getEntityAsync(ServerLevel world, int id) {
-        PersistentEntitySectionManager<Entity> entityManager = world.entityManager;
-        Entity entity = entityManager.getEntityGetter().get(id);
+        Entity entity = getEntityGetter(world).get(id);
         return entity == null ? null : entity.getBukkitEntity();
+    }
+
+    public static LevelEntityGetter<Entity> getEntityGetter(ServerLevel level) {
+        if(entityGetter == null)
+            return level.entityManager.getEntityGetter();
+        try {
+            return (LevelEntityGetter<Entity>) entityGetter.invoke(level);
+        }catch (Throwable ignored) {
+            return null;
+        }
     }
 }
