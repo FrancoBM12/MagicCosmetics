@@ -1,5 +1,6 @@
 package com.francobm.magicosmetics.cache.inventories;
 
+import com.francobm.magicosmetics.api.CosmeticType;
 import com.francobm.magicosmetics.cache.Panel;
 import com.francobm.magicosmetics.cache.PlayerData;
 import com.francobm.magicosmetics.files.FileCreator;
@@ -194,29 +195,13 @@ public abstract class Menu implements InventoryHolder {
             ContentMenu contentMenu = new ContentMenu(title, size, inventoryType, slotMenus, previewSlot, resultSlot);
             switch (inventoryType){
                 case HAT:
-                    HatMenu hatMenu = new HatMenu(key, contentMenu, startSlot, endSlot, backButton, nextButton, pagesSlot, slotsUnavailable);
-                    hatMenu.setPermission(perm);
-                    inventories.put(key, hatMenu);
-                    break;
                 case BAG:
-                    BagMenu bagMenu = new BagMenu(key, contentMenu, startSlot, endSlot, backButton, nextButton, pagesSlot, slotsUnavailable);
-                    bagMenu.setPermission(perm);
-                    inventories.put(key, bagMenu);
-                    break;
                 case WALKING_STICK:
-                    WStickMenu wStickMenu = new WStickMenu(key, contentMenu, startSlot, endSlot, backButton, nextButton, pagesSlot, slotsUnavailable);
-                    wStickMenu.setPermission(perm);
-                    inventories.put(key, wStickMenu);
-                    break;
                 case BALLOON:
-                    BalloonMenu balloonMenu = new BalloonMenu(key, contentMenu, startSlot, endSlot, backButton, nextButton, pagesSlot, slotsUnavailable);
-                    balloonMenu.setPermission(perm);
-                    inventories.put(key, balloonMenu);
-                    break;
                 case SPRAY:
-                    SprayMenu sprayMenu = new SprayMenu(key, contentMenu, startSlot, endSlot, backButton, nextButton, pagesSlot, slotsUnavailable);
-                    sprayMenu.setPermission(perm);
-                    inventories.put(key, sprayMenu);
+                    CosmeticMenu cosmeticMenu = new CosmeticMenu(key, contentMenu, CosmeticType.valueOf(inventoryType.name()), startSlot, endSlot, backButton, nextButton, pagesSlot, slotsUnavailable);
+                    cosmeticMenu.setPermission(perm);
+                    inventories.put(key, cosmeticMenu);
                     break;
                 case FREE:
                     FreeMenu freeMenu = new FreeMenu(key, contentMenu);

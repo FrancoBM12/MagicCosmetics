@@ -16,18 +16,38 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 
-public class WStickMenu extends PaginatedMenu {
+/**
+ * Paginated menu that lists the cosmetics of one type: hats, backpacks, walking sticks, balloons or sprays.
+ */
+public class CosmeticMenu extends PaginatedMenu {
 
-    public WStickMenu(String id, ContentMenu contentMenu, int startSlot, int endSlot, Set<Integer> backSlot, Set<Integer> nextSlot, int pagesSlot, List<Integer> slotsUnavailable) {
+    private final CosmeticType cosmeticType;
+
+    public CosmeticMenu(String id, ContentMenu contentMenu, CosmeticType cosmeticType, int startSlot, int endSlot, Set<Integer> backSlot, Set<Integer> nextSlot, int pagesSlot, List<Integer> slotsUnavailable) {
         super(id, contentMenu, startSlot, endSlot, backSlot, nextSlot, pagesSlot, slotsUnavailable);
+        this.cosmeticType = cosmeticType;
     }
 
-    public WStickMenu(String id, ContentMenu contentMenu) {
-        super(id, contentMenu);
-    }
-
-    public WStickMenu(PlayerData playerData, Menu menu) {
+    public CosmeticMenu(PlayerData playerData, CosmeticMenu menu) {
         super(playerData, menu);
+        this.cosmeticType = menu.cosmeticType;
+    }
+
+    // Prefix of the item template in menus.yml ("hat-template") and suffix of the item ids ("_hat")
+    private String getItemKey() {
+        switch (cosmeticType) {
+            case HAT:
+                return "hat";
+            case BAG:
+                return "bag";
+            case WALKING_STICK:
+                return "wstick";
+            case BALLOON:
+                return "balloon";
+            case SPRAY:
+                return "spray";
+        }
+        throw new IllegalStateException("Unknown cosmetic type: " + cosmeticType);
     }
 
     @Override
@@ -36,8 +56,8 @@ public class WStickMenu extends PaginatedMenu {
         int slot = event.getSlot();
         SlotMenu slotMenu = getContentMenu().getSlotMenuBySlot(slot);
         if(slotMenu == null) return;
-        if(slotMenu.getItems().getId().endsWith("_wstick")) {
-            if(slotMenu.isExchangeable()){
+        if(slotMenu.getItems().getId().endsWith("_" + getItemKey())) {
+            if(slotMenu.isExchangeable()) {
                 Cosmetic cosmetic = slotMenu.getTempCosmetic();
                 if(cosmetic != null && playerData.hasCosmeticById(cosmetic.getId())){
                     if(event.getClick() == ClickType.SHIFT_LEFT ){
@@ -60,9 +80,10 @@ public class WStickMenu extends PaginatedMenu {
             open();
             return;
         }
+
         if(getNextSlot().contains(slotMenu.getSlot())){
             slotMenu.playSound(player);
-            int cosmetics = Cosmetic.getCosmeticCount(CosmeticType.WALKING_STICK);
+            int cosmetics = Cosmetic.getCosmeticCount(cosmeticType);
             if(((index + 1) >= cosmetics)){
                 //player.sendMessage(CustomCosmetics.getInstance().prefix + CustomCosmetics.getInstance().getMessages().getString("last-page"));
                 return;
@@ -79,12 +100,13 @@ public class WStickMenu extends PaginatedMenu {
         MagicCosmetics plugin = MagicCosmetics.getInstance();
         getContentMenu().getSlots().resetSlots();
         StringBuilder title = new StringBuilder();
-        //title.append(getContentMenu().getTitle() + "             ");
         title.append(getContentMenu().getTitle());
-        List<Cosmetic> cosmetics = Cosmetic.getCosmeticsUnHideByType(CosmeticType.WALKING_STICK);
+        String itemSuffix = "_" + getItemKey();
+        Cosmetic equipped = playerData.getEquip(cosmeticType);
+        List<Cosmetic> cosmetics = Cosmetic.getCosmeticsUnHideByType(cosmeticType);
         if(!getBackSlot().isEmpty()) {
-            SlotMenu s;
             for(int slot : getBackSlot()) {
+                SlotMenu s;
                 if(page == 0){
                     s = new SlotMenu(slot, Items.getItem("back-button-cancel-template"), id, ActionType.OPEN_MENU);
                 }else{
@@ -110,7 +132,7 @@ public class WStickMenu extends PaginatedMenu {
                     a++;
                 }
                 title.append(getContentMenu().getSlots().isSlot(slot));
-                Items items = new Items(getPage()+index+"_wstick", Items.getItem("wstick-template").copyItem(playerData, cosmetic, cosmetic.getItemStack()));
+                Items items = new Items(getPage()+index+itemSuffix, Items.getItem(getItemKey() + "-template").copyItem(playerData, cosmetic, cosmetic.getItemStack()));
                 SlotMenu slotMenu;
                 items.addVariable("%equip%", playerData.getEquip(cosmetic.getId()) != null ? plugin.getMessages().getString("equip") : plugin.getMessages().getString("unequip"));
                 items.addPlaceHolder(playerData.getOfflinePlayer().getPlayer());
@@ -132,38 +154,28 @@ public class WStickMenu extends PaginatedMenu {
                     }
                 }
                 title.append(getPanel(slot));
-                if(playerData.getWStick() != null){
-                    if(playerData.getWStick().getId().equalsIgnoreCase(cosmetic.getId())){
-                        slotMenu = new SlotMenu(slot, items, Collections.singletonList("magiccos unset " + cosmetic.getId()), ActionType.PLAYER_COMMAND);
-                    }else{
-                        if(cosmetic.isColored()){
-                            slotMenu = new SlotMenu(slot, items,"colored|color1|"+cosmetic.getId(), ActionType.OPEN_MENU);
-                        }else{
-                            slotMenu = new SlotMenu(slot, items, cosmetic, ActionType.PREVIEW_ITEM);
-                        }
-                    }
+                if(equipped != null && equipped.getId().equalsIgnoreCase(cosmetic.getId())){
+                    slotMenu = new SlotMenu(slot, items, Collections.singletonList("magiccos unset " + cosmetic.getId()), ActionType.PLAYER_COMMAND);
+                }else if(cosmetic.isColored()){
+                    slotMenu = new SlotMenu(slot, items,"colored|color1|"+cosmetic.getId(), ActionType.OPEN_MENU);
                 }else{
-                    if(cosmetic.isColored()){
-                        slotMenu = new SlotMenu(slot, items,"colored|color1|"+cosmetic.getId(), ActionType.OPEN_MENU);
-                    }else{
-                        slotMenu = new SlotMenu(slot, items, cosmetic, ActionType.PREVIEW_ITEM);
-                    }
+                    slotMenu = new SlotMenu(slot, items, cosmetic, ActionType.PREVIEW_ITEM);
                 }
                 slotMenu.setSound(Sound.getSound("on_click_cosmetic"));
                 slotMenu.setTempCosmetic(cosmetic);
                 Token token = Token.getTokenByCosmetic(cosmetic.getId());
                 slotMenu.setExchangeable(token != null && token.isExchangeable());
                 getContentMenu().addSlotMenu(slotMenu);
-                setItemInPaginatedMenu(slotMenu, getPage(), index, "_wstick");
+                setItemInPaginatedMenu(slotMenu, getPage(), index, itemSuffix);
             }
         }
         if(!getNextSlot().isEmpty()){
             SlotMenu s;
             for(int slot : getNextSlot()) {
-                if(((index + 1) >= cosmetics.size())){
+                if (((index + 1) >= cosmetics.size())) {
                     s = new SlotMenu(slot, Items.getItem("next-button-cancel-template"), id, ActionType.OPEN_MENU);
                     //player.sendMessage(CustomCosmetics.getInstance().prefix + CustomCosmetics.getInstance().getMessages().getString("last-page"));
-                }else {
+                } else {
                     s = new SlotMenu(slot, Items.getItem("next-button-template"), id, ActionType.OPEN_MENU);
                 }
                 s.setSound(Sound.getSound("on_click_next_page"));
@@ -171,7 +183,7 @@ public class WStickMenu extends PaginatedMenu {
             }
         }
         for(SlotMenu slotMenu : getContentMenu().getSlotMenu().values()){
-            setItemInPaginatedMenu(slotMenu, -1, -1, "_wstick");
+            setItemInPaginatedMenu(slotMenu, -1, -1, itemSuffix);
         }
         if(plugin.isPlaceholderAPI()){
             plugin.getVersion().updateTitle(playerData.getOfflinePlayer().getPlayer(), plugin.getPlaceholderAPI().setPlaceholders(playerData.getOfflinePlayer().getPlayer(), title.toString()));

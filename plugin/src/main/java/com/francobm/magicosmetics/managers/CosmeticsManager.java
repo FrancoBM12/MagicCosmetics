@@ -547,19 +547,11 @@ public class CosmeticsManager {
         PaginatedMenu paginatedMenu = null;
         switch (menu.getContentMenu().getInventoryType()){
             case HAT:
-                paginatedMenu = new HatMenu(playerData, menu);
-                break;
             case BAG:
-                paginatedMenu = new BagMenu(playerData, menu);
-                break;
             case WALKING_STICK:
-                paginatedMenu = new WStickMenu(playerData, menu);
-                break;
             case BALLOON:
-                paginatedMenu = new BalloonMenu(playerData, menu);
-                break;
             case SPRAY:
-                paginatedMenu = new SprayMenu(playerData, menu);
+                paginatedMenu = new CosmeticMenu(playerData, (CosmeticMenu) menu);
                 break;
             case FREE:
                 new FreeMenu(playerData, menu).open();
