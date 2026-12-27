@@ -21,15 +21,18 @@ public class BalloonMotion {
     private int ticks;
     /** Kept here because Bukkit reports the head rotation, which is another one. */
     private double yaw = Double.NaN;
+    private double pulled;
     private double leaned;
     private float pitch;
     private float roll;
 
     /**
+     * Follows the owner without swaying, for models that have their own animations.
+     *
      * @param walkingSquared squared distance from which the owner is considered to be walking away
      * @return the position of the balloon for this tick
      */
-    public Location follow(Location owner, Location balloon, double space, double walkingSquared, boolean sneaking) {
+    public Location trail(Location owner, Location balloon, double space, double walkingSquared, boolean sneaking) {
         double x = owner.getX() - balloon.getX();
         double z = owner.getZ() - balloon.getZ();
         double gap = Math.sqrt(x * x + z * z);
@@ -46,9 +49,14 @@ public class BalloonMotion {
         else yaw = wrap(yaw + turn.step(wrap(target - yaw)));
         next.setYaw((float) yaw);
         next.setPitch(0);
+        pulled = Math.min(1, Math.max(0, gap - loose) / 0.5);
+        return next;
+    }
 
+    /** Like {@link #trail}, but also sways: updates {@link #pitch()} and {@link #roll()}. */
+    public Location follow(Location owner, Location balloon, double space, double walkingSquared, boolean sneaking) {
+        Location next = trail(owner, balloon, space, walkingSquared, sneaking);
         sway(next);
-        double pulled = Math.min(1, Math.max(0, gap - loose) / 0.5);
         double step = lean.step(LEAN - 2 * LEAN * pulled - leaned);
         leaned += step;
         pitch += (float) step;
