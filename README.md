@@ -26,7 +26,7 @@ I designed, built and maintained it on my own, and sold it on BuiltByBit, where 
 
 ## Copyright
 
-© 2022–2025 FrancoBM. All rights reserved.
+© 2022–2026 FrancoBM. All rights reserved.
 
 The source code is published for reference and portfolio purposes only. You may not sell it, redistribute it or use it in commercial products, in whole or in part, without my prior written permission. This does not limit the rights granted by GitHub's Terms of Service.
 
@@ -34,7 +34,7 @@ Third-party code and libraries remain under their own licenses and belong to the
 
 ### Español
 
-© 2022–2025 FrancoBM. Todos los derechos reservados.
+© 2022–2026 FrancoBM. Todos los derechos reservados.
 
 El código se publica solo como referencia y portafolio. No se permite venderlo, redistribuirlo ni usarlo en productos comerciales, total o parcialmente, sin mi autorización previa por escrito. Esto no limita los derechos que otorgan los Términos de Servicio de GitHub.
 
