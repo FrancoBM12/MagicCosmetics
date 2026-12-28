@@ -2159,7 +2159,14 @@ public enum XMaterial {
          *
          * @since 1.0.0
          */
-        private static final int VERSION = Integer.parseInt(getMajorVersion(Bukkit.getVersion()).substring(2));
+        private static final int VERSION = parseVersion(getMajorVersion(Bukkit.getVersion()));
+
+        /** 1.21 = 21, 26.1 = 26 */
+        private static int parseVersion(String version) {
+            String[] parts = version.split("\\.");
+            return Integer.parseInt(parts[0].equals("1") ? parts[1] : parts[0]);
+        }
+
         /**
          * Cached result if the server version is after the v1.13 flattening update.
          *

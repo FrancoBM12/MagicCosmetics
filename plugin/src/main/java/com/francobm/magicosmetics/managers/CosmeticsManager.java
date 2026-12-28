@@ -610,6 +610,7 @@ public class CosmeticsManager {
             sendMessage(player, plugin.prefix + plugin.getMessages().getString("not-exist-menu").replace("%id%", id));
             return;
         }
+        if(!(menu instanceof FreeColoredMenu)) return;
         FreeColoredMenu freeColoredMenu = (FreeColoredMenu) menu;
         if(plugin.getUser() == null) return;
         switch (menu.getContentMenu().getInventoryType()){

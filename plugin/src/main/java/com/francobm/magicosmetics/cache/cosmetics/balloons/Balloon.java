@@ -4,6 +4,7 @@ import com.francobm.magicosmetics.MagicCosmetics;
 import com.francobm.magicosmetics.api.Cosmetic;
 import com.francobm.magicosmetics.api.CosmeticType;
 import com.francobm.magicosmetics.cache.RotationType;
+import com.francobm.magicosmetics.nms.balloon.BalloonMotion;
 import com.francobm.magicosmetics.nms.balloon.EntityBalloon;
 import com.francobm.magicosmetics.nms.balloon.PlayerBalloon;
 import org.bukkit.Color;
@@ -18,8 +19,10 @@ import org.bukkit.util.Vector;
 public class Balloon extends Cosmetic {
     private ArmorStand armorStand;
     private PufferFish leashed;
-    private PlayerBalloon playerBalloon;
-    private EntityBalloon entityBalloon;
+    // Updated from an async task and removed from the main thread.
+    private volatile PlayerBalloon playerBalloon;
+    private volatile EntityBalloon entityBalloon;
+    private BalloonMotion motion = new BalloonMotion();
     private double space;
     private boolean rotation;
     private RotationType rotationType;
@@ -27,7 +30,6 @@ public class Balloon extends Cosmetic {
     private BalloonIA balloonIA;
     protected double distance;
     private double SQUARED_WALKING;
-    private double SQUARED_DISTANCE;
     private boolean bigHead;
     private boolean invisibleLeash;
     private boolean instantFollow;
@@ -41,7 +43,6 @@ public class Balloon extends Cosmetic {
         this.balloonEngine = balloonEngine;
         this.balloonIA = balloonIA;
         this.SQUARED_WALKING = 5.5 * space;
-        this.SQUARED_DISTANCE = 10 * space;
         this.bigHead = bigHead;
         this.invisibleLeash = invisibleLeash;
         this.instantFollow = instantFollow;
@@ -58,7 +59,6 @@ public class Balloon extends Cosmetic {
         this.balloonEngine = balloon.balloonEngine;
         this.balloonIA = balloon.balloonIA;
         this.SQUARED_WALKING = 5.5 * space;
-        this.SQUARED_DISTANCE = 10 * space;
         this.bigHead = balloon.bigHead;
         this.invisibleLeash = balloon.invisibleLeash;
         this.instantFollow = balloon.instantFollow;
@@ -143,21 +143,24 @@ public class Balloon extends Cosmetic {
             update(entity);
             return;
         }
-        if(entityBalloon == null){
+        EntityBalloon current = entityBalloon;
+        if(current == null){
             if(entity.isDead()) return;
 
             remove();
-            entityBalloon = MagicCosmetics.getInstance().getVersion().createEntityBalloon(entity, space, distance, bigHead, invisibleLeash);
-            entityBalloon.spawn(false);
+            current = MagicCosmetics.getInstance().getVersion().createEntityBalloon(entity, space, distance, bigHead, invisibleLeash);
+            entityBalloon = current;
+            current.spawn(false);
         }
         if(entity instanceof Player){
-            entityBalloon.setItem(getItemColor((Player) entity));
+            current.setItem(getItemColor((Player) entity));
         }else {
-            entityBalloon.setItem(getItemColor());
+            current.setItem(getItemColor());
         }
-        entityBalloon.rotate(rotation, rotationType, (float) MagicCosmetics.getInstance().balloonRotation);
-        entityBalloon.update();
-        entityBalloon.spawn(true);
+        current.rotate(rotation, rotationType, (float) MagicCosmetics.getInstance().balloonRotation);
+        current.update();
+        if(entityBalloon == current) current.spawn(true);
+        if(entityBalloon != current) current.remove();
     }
 
     @Override
@@ -215,17 +218,20 @@ public class Balloon extends Cosmetic {
             update(player);
             return;
         }
-        if(playerBalloon == null){
+        PlayerBalloon current = playerBalloon;
+        if(current == null){
             if(lendEntity.isDead()) return;
-
             remove();
-            playerBalloon = MagicCosmetics.getInstance().getVersion().createPlayerBalloon(player, space, distance, bigHead, invisibleLeash);
-            playerBalloon.spawn(false);
+            current = MagicCosmetics.getInstance().getVersion().createPlayerBalloon(player, space, distance, bigHead, invisibleLeash);
+            playerBalloon = current;
+            current.spawn(false);
         }
-        playerBalloon.setItem(getItemColor(player));
-        playerBalloon.rotate(rotation, rotationType, (float) MagicCosmetics.getInstance().balloonRotation);
-        playerBalloon.update(instantFollow);
-        playerBalloon.spawn(true);
+        current.setItem(getItemColor(player));
+        current.rotate(rotation, rotationType, (float) MagicCosmetics.getInstance().balloonRotation);
+        current.update(instantFollow);
+        if(playerBalloon == current) current.spawn(true);
+        // Removed by the main thread in the meantime: do not leave it floating around.
+        if(playerBalloon != current) current.remove();
     }
 
     @Override
@@ -237,9 +243,8 @@ public class Balloon extends Cosmetic {
             balloonEngine.hideModel(player);
             return;
         }
-        if(playerBalloon != null) {
-            playerBalloon.addHideViewer(player);
-        }
+        PlayerBalloon current = playerBalloon;
+        if(current != null) current.addHideViewer(player);
     }
 
     @Override
@@ -251,9 +256,8 @@ public class Balloon extends Cosmetic {
             balloonEngine.showModel(player);
             return;
         }
-        if(playerBalloon != null) {
-            playerBalloon.removeHideViewer(player);
-        }
+        PlayerBalloon current = playerBalloon;
+        if(current != null) current.removeHideViewer(player);
     }
 
     @Override
@@ -324,24 +328,28 @@ public class Balloon extends Cosmetic {
             update(player);
             return;
         }
-        if(playerBalloon == null){
+        PlayerBalloon current = playerBalloon;
+        if(current == null){
             if(player.isDead()) return;
             if(player.getGameMode() == GameMode.SPECTATOR) return;
-
             remove();
-            playerBalloon = MagicCosmetics.getInstance().getVersion().createPlayerBalloon(player, space, distance, bigHead, invisibleLeash);
-            playerBalloon.spawn(false);
+            current = MagicCosmetics.getInstance().getVersion().createPlayerBalloon(player, space, distance, bigHead, invisibleLeash);
+            playerBalloon = current;
+            current.spawn(false);
         }
         if(removedLendEntity && !player.isInvisible())
             removedLendEntity = false;
-        playerBalloon.setItem(getItemColor(player));
-        playerBalloon.rotate(rotation, rotationType, (float) MagicCosmetics.getInstance().balloonRotation);
-        playerBalloon.update(instantFollow);
-        playerBalloon.spawn(true);
+        current.setItem(getItemColor(player));
+        current.rotate(rotation, rotationType, (float) MagicCosmetics.getInstance().balloonRotation);
+        current.update(instantFollow);
+        if(playerBalloon == current) current.spawn(true);
+        // Removed by the main thread in the meantime: do not leave it floating around.
+        if(playerBalloon != current) current.remove();
     }
 
     @Override
     public void remove() {
+        motion = new BalloonMotion();
         if(balloonEngine != null){
             balloonEngine.remove(armorStand);
         }
@@ -354,14 +362,12 @@ public class Balloon extends Cosmetic {
         if(leashed != null){
             leashed = null;
         }
-        if(playerBalloon != null){
-            playerBalloon.remove();
-            playerBalloon = null;
-        }
-        if(entityBalloon != null){
-            entityBalloon.remove();
-            entityBalloon = null;
-        }
+        PlayerBalloon oldPlayerBalloon = playerBalloon;
+        playerBalloon = null;
+        if(oldPlayerBalloon != null) oldPlayerBalloon.remove();
+        EntityBalloon oldEntityBalloon = entityBalloon;
+        entityBalloon = null;
+        if(oldEntityBalloon != null) oldEntityBalloon.remove();
     }
 
     @Override
@@ -378,64 +384,15 @@ public class Balloon extends Cosmetic {
         if(leashed != null){
             leashed = null;
         }
-        if(playerBalloon != null){
-            playerBalloon.remove();
-            playerBalloon = null;
-        }
-        if(entityBalloon != null){
-            entityBalloon.remove();
-            entityBalloon = null;
-        }
+        PlayerBalloon oldPlayerBalloon = playerBalloon;
+        playerBalloon = null;
+        if(oldPlayerBalloon != null) oldPlayerBalloon.remove();
+        EntityBalloon oldEntityBalloon = entityBalloon;
+        entityBalloon = null;
+        if(oldEntityBalloon != null) oldEntityBalloon.remove();
     }
 
-    private final double CATCH_UP_INCREMENTS = .27; //.25
-    private double CATCH_UP_INCREMENTS_DISTANCE = CATCH_UP_INCREMENTS; //.25
-
-    public void instantUpdate(Entity entity) {
-        if(balloonIA != null){
-            Location playerLoc = entity.getLocation().clone().add(0, space, 0);
-            Location stand = balloonIA.getModelLocation();
-            Vector standDir;
-            if(entity instanceof Player){
-                standDir = ((Player)entity).getEyeLocation().clone().subtract(stand).toVector();
-            }else{
-                standDir = entity.getLocation().clone().subtract(stand).toVector();
-            }
-            Location distance2 = stand.clone();
-            Location distance1 = entity.getLocation().clone();
-            if(distance1.distanceSquared(distance2) > SQUARED_WALKING){
-                Vector lineBetween = playerLoc.clone().subtract(stand).toVector();
-                if (!standDir.equals(new Vector())) {
-                    standDir.normalize();
-                }
-                Vector distVec = lineBetween.clone().normalize().multiply(CATCH_UP_INCREMENTS_DISTANCE);
-                Location standTo = stand.clone().setDirection(standDir.setY(0)).add(distVec.clone());
-                Location normal = standTo.clone().setDirection(standTo.getDirection().multiply(0.01));
-                balloonIA.getCustomEntity().teleport(normal.clone());
-                balloonIA.updateTeleport(leashed);
-                //balloonIA.getCustomEntity().teleport(standTo.clone().subtract(0, 1.3, 0));
-            }else {
-                if (!standDir.equals(new Vector())) {
-                    standDir.normalize();
-                }
-                Location standToLoc = stand.clone().setDirection(standDir.setY(0));
-                Location normal = standToLoc.clone().setDirection(standToLoc.getDirection().multiply(0.01));
-                balloonIA.getCustomEntity().teleport(normal.clone());
-                balloonIA.updateTeleport(leashed);
-                //balloonIA.getCustomEntity().teleport(standToLoc.clone().subtract(0, 1.3, 0));
-            }
-            if(distance1.distanceSquared(distance2) > SQUARED_WALKING){
-                balloonIA.setState(1);
-            }else{
-                balloonIA.setState(0);
-            }
-            if(distance1.distanceSquared(distance2) > SQUARED_DISTANCE){
-                CATCH_UP_INCREMENTS_DISTANCE += 0.01;
-            }else{
-                CATCH_UP_INCREMENTS_DISTANCE = CATCH_UP_INCREMENTS;
-            }
-            return;
-        }
+    private void instantUpdate(Entity entity) {
         if(balloonEngine != null && armorStand != null){
             Location playerLoc = entity.getLocation().clone().add(0, space, 0);
             Location stand = armorStand.getLocation();
@@ -457,106 +414,29 @@ public class Balloon extends Cosmetic {
     }
 
     public void update(Entity entity){
-        if(instantFollow){
+        if(instantFollow && balloonIA == null){
             instantUpdate(entity);
             return;
         }
+        Location owner = entity.getLocation();
         if(balloonIA != null){
-            Location playerLoc = entity.getLocation().clone().add(0, space, 0);
-            Location stand = balloonIA.getModelLocation();
-            Vector standDir;
-            if(entity instanceof Player){
-                standDir = ((Player)entity).getEyeLocation().clone().subtract(stand).toVector();
-            }else{
-                standDir = entity.getLocation().clone().subtract(stand).toVector();
-            }
-            Location distance2 = stand.clone();
-            Location distance1 = entity.getLocation().clone();
-            if(distance1.distanceSquared(distance2) > SQUARED_WALKING){
-                Vector lineBetween = playerLoc.clone().subtract(stand).toVector();
-                if (!standDir.equals(new Vector())) {
-                    standDir.normalize();
-                }
-                Vector distVec = lineBetween.clone().normalize().multiply(CATCH_UP_INCREMENTS_DISTANCE);
-                Location standTo = stand.clone().setDirection(standDir.setY(0)).add(distVec.clone());
-                Location normal = standTo.clone().setDirection(standTo.getDirection().multiply(0.01));
-                balloonIA.getCustomEntity().teleport(normal);
-                balloonIA.updateTeleport(leashed);
-                //balloonIA.getCustomEntity().teleport(standTo.clone().subtract(0, 1.3, 0));
-            }else {
-                Vector lineBetween = playerLoc.clone().subtract(stand).toVector();
-                if (!standDir.equals(new Vector())) {
-                    standDir.normalize();
-                }
-                Vector distVec = lineBetween.clone().normalize().multiply(CATCH_UP_INCREMENTS_DISTANCE);
-                double y = distVec.getY();
-                if(entity instanceof Player && ((Player)entity).isSneaking()){
-                    y -= 0.13;
-                }
-                Location standToLoc = stand.clone().setDirection(standDir.setY(0)).add(0, y, 0);
-                Location normal = standToLoc.clone().setDirection(standToLoc.getDirection().multiply(0.01));
-                balloonIA.getCustomEntity().teleport(normal);
-                balloonIA.updateTeleport(leashed);
-                //balloonIA.getCustomEntity().teleport(standToLoc.clone().subtract(0, 1.3, 0));
-            }
-            if(distance1.distanceSquared(distance2) > SQUARED_WALKING){
-                balloonIA.setState(1);
-            }else{
-                balloonIA.setState(0);
-            }
-            if(distance1.distanceSquared(distance2) > SQUARED_DISTANCE){
-                CATCH_UP_INCREMENTS_DISTANCE += 0.01;
-            }else{
-                CATCH_UP_INCREMENTS_DISTANCE = CATCH_UP_INCREMENTS;
-            }
+            Location model = balloonIA.getModelLocation();
+            if(model == null) return;
+            balloonIA.getCustomEntity().teleport(follow(entity, owner, model));
+            balloonIA.updateTeleport(leashed);
+            balloonIA.setState(owner.distanceSquared(model) > SQUARED_WALKING ? 1 : 0);
             return;
         }
         if(balloonEngine != null && armorStand != null){
-            Location playerLoc = entity.getLocation().clone().add(0, space, 0);
-            Location stand = armorStand.getLocation();
-            Vector standDir;
-            if(entity instanceof Player){
-                standDir = ((Player)entity).getEyeLocation().clone().subtract(stand).toVector();
-            }else{
-                standDir = entity.getLocation().clone().subtract(stand).toVector();
-            }
-            Location distance2 = stand.clone();
-            Location distance1 = entity.getLocation().clone();
-            if(distance1.distanceSquared(distance2) > SQUARED_WALKING){
-                Vector lineBetween = playerLoc.clone().subtract(stand).toVector();
-                if (!standDir.equals(new Vector())) {
-                    standDir.normalize();
-                }
-                Vector distVec = lineBetween.clone().normalize().multiply(CATCH_UP_INCREMENTS_DISTANCE);
-                Location standTo = stand.clone().setDirection(standDir.setY(0)).add(distVec.clone());
-                Location normal = standTo.clone().setDirection(standTo.getDirection().multiply(0.01));
-                balloonEngine.updateTeleport(armorStand, normal);
-            }else {
-                Vector lineBetween = playerLoc.clone().subtract(stand).toVector();
-                if (!standDir.equals(new Vector())) {
-                    standDir.normalize();
-                }
-                Vector distVec = lineBetween.clone().normalize().multiply(CATCH_UP_INCREMENTS_DISTANCE);
-                double y = distVec.getY();
-                if(entity instanceof Player && ((Player)entity).isSneaking()){
-                    y -= 0.13;
-                }
-                Location standToLoc = stand.clone().setDirection(standDir.setY(0)).add(0, y, 0);
-                Location normal = standToLoc.clone().setDirection(standToLoc.getDirection().multiply(0.01));
-                balloonEngine.updateTeleport(armorStand, normal);
-            }
-
-            if(distance1.distanceSquared(distance2) > SQUARED_WALKING){
-                balloonEngine.setState(1);
-            }else{
-                balloonEngine.setState(0);
-            }
-            if(distance1.distanceSquared(distance2) > SQUARED_DISTANCE){
-                CATCH_UP_INCREMENTS_DISTANCE += 0.01;
-            }else{
-                CATCH_UP_INCREMENTS_DISTANCE = CATCH_UP_INCREMENTS;
-            }
+            Location model = armorStand.getLocation();
+            balloonEngine.updateTeleport(armorStand, follow(entity, owner, model));
+            balloonEngine.setState(owner.distanceSquared(model) > SQUARED_WALKING ? 1 : 0);
         }
+    }
+
+    private Location follow(Entity entity, Location owner, Location model) {
+        boolean sneaking = entity instanceof Player && ((Player) entity).isSneaking();
+        return motion.trail(owner, model, space, SQUARED_WALKING, sneaking);
     }
 
     public double getDistance() {
@@ -583,19 +463,19 @@ public class Balloon extends Cosmetic {
     @Override
     public void setLendEntity(LivingEntity lendEntity) {
         super.setLendEntity(lendEntity);
-        if(playerBalloon == null) return;
-        playerBalloon.setLendEntity(lendEntity);
+        PlayerBalloon current = playerBalloon;
+        if(current != null) current.setLendEntity(lendEntity);
     }
 
     @Override
     public void spawn(Player player) {
-        if(playerBalloon == null) return;
-        playerBalloon.spawn(player);
+        PlayerBalloon current = playerBalloon;
+        if(current != null) current.spawn(player);
     }
 
     @Override
     public void despawn(Player player) {
-        if(playerBalloon == null) return;
-        playerBalloon.remove(player);
+        PlayerBalloon current = playerBalloon;
+        if(current != null) current.remove(player);
     }
 }

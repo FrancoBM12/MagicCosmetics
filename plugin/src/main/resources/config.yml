@@ -9,7 +9,7 @@ luckperms-server: ''
 permissions: true
 zones-hide-items: true
 spray-key: 'SHIFT_F'
-spray-stay-time: 60
+spray-stay-time: 60 # in ticks (20 ticks = 1 second)
 spray-cooldown: 5 #1.8.5 - in seconds
 order-cosmetics: 0 #0 - order as the file is, #1 - alphabetical by id, #2 - random
 show-all-cosmetics-in-menu: true #true - show all cosmetics in the menu, false - show only unlocked

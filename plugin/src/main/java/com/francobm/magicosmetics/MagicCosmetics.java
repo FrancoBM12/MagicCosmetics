@@ -111,7 +111,6 @@ public final class MagicCosmetics extends JavaPlugin {
             case "1.16.5":
                 version = new com.francobm.magicosmetics.nms.v1_16_R3.VersionHandler();
                 break;
-            case "1.17":
             case "1.17.1":
                 version = new VersionHandler();
                 break;
@@ -161,6 +160,27 @@ public final class MagicCosmetics extends JavaPlugin {
                 break;
             case "1.21.5":
                 version = new com.francobm.magicosmetics.nms.v1_21_R4.VersionHandler();
+                break;
+            case "1.21.6":
+            case "1.21.7":
+            case "1.21.8":
+                version = new com.francobm.magicosmetics.nms.v1_21_R5.VersionHandler();
+                break;
+            case "1.21.9":
+            case "1.21.10":
+                version = new com.francobm.magicosmetics.nms.v1_21_R6.VersionHandler();
+                break;
+            case "1.21.11":
+                version = new com.francobm.magicosmetics.nms.v1_21_R7.VersionHandler();
+                break;
+            case "26.1":
+            case "26.1.1":
+            case "26.1.2":
+            case "26.2":
+            case "26.3":
+            case "26.4":
+            case "26.4.1":
+                version = new com.francobm.magicosmetics.nms.v26_R1.VersionHandler();
                 break;
         }
         //checkIfProxy();

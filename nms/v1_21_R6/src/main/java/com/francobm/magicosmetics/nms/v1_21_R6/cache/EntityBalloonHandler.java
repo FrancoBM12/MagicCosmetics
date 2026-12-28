@@ -1,0 +1,304 @@
+package com.francobm.magicosmetics.nms.v1_21_R6.cache;
+
+import com.francobm.magicosmetics.cache.RotationType;
+import com.francobm.magicosmetics.nms.balloon.BalloonMotion;
+import com.francobm.magicosmetics.nms.balloon.EntityBalloon;
+import com.mojang.datafixers.util.Pair;
+import net.minecraft.core.Rotations;
+import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
+import net.minecraft.network.protocol.game.ClientboundMoveEntityPacket;
+import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
+import net.minecraft.network.protocol.game.ClientboundRotateHeadPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEntityLinkPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
+import net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.PositionMoveRotation;
+import net.minecraft.world.entity.animal.Pufferfish;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.craftbukkit.v1_21_R6.CraftWorld;
+import org.bukkit.craftbukkit.v1_21_R6.entity.CraftEntity;
+import org.bukkit.craftbukkit.v1_21_R6.entity.CraftPlayer;
+import org.bukkit.craftbukkit.v1_21_R6.inventory.CraftItemStack;
+import org.bukkit.craftbukkit.v1_21_R6.util.CraftLocation;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+public class EntityBalloonHandler extends EntityBalloon {
+    private final ArmorStand armorStand;
+    private final net.minecraft.world.entity.LivingEntity leashed;
+    private final double distance;
+    private final double SQUARED_WALKING;
+    private final BalloonMotion motion = new BalloonMotion();
+
+    public EntityBalloonHandler(Entity entity, double space, double distance, boolean bigHead, boolean invisibleLeash) {
+        players = new CopyOnWriteArrayList<>(new ArrayList<>());
+        this.uuid = entity.getUniqueId();
+        this.distance = distance;
+        this.invisibleLeash = invisibleLeash;
+        entitiesBalloon.put(uuid, this);
+        this.entity = (LivingEntity) entity;
+        ServerLevel world = ((CraftWorld)entity.getWorld()).getHandle();
+
+        Location location = entity.getLocation().clone().add(0, space, 0);
+        location = location.clone().add(entity.getLocation().clone().getDirection().multiply(-1));
+        armorStand = new ArmorStand(EntityType.ARMOR_STAND, world);
+        armorStand.snapTo(location.getX(), location.getY() - 1.3, location.getZ(), location.getYaw(), location.getPitch());
+        armorStand.setInvisible(true); //Invisible
+        armorStand.setInvulnerable(true); //Invulnerable
+        armorStand.setMarker(true); //Marker
+        this.bigHead = bigHead;
+        if(isBigHead()){
+            armorStand.setRightArmPose(new Rotations(armorStand.getRightArmPose().x(), 0, 0));
+        }
+        leashed = new Pufferfish(EntityType.PUFFERFISH, world);
+        leashed.collides = false;
+        leashed.setInvisible(true); //Invisible
+        leashed.setInvulnerable(true); //Invulnerable
+        leashed.snapTo(location.getX(), location.getY(), location.getZ(), location.getYaw(), location.getPitch());
+        this.space = space;
+        this.SQUARED_WALKING = 5.5 * space;
+    }
+
+    @Override
+    public void spawn(Player player) {
+        if(players.contains(player.getUniqueId())) {
+            if(!getEntity().getWorld().equals(player.getWorld())) {
+                remove(player);
+                return;
+            }
+            if(getEntity().getLocation().distanceSquared(player.getLocation()) > distance) {
+                remove(player);
+            }
+            return;
+        }
+        if(!getEntity().getWorld().equals(player.getWorld())) return;
+        if(getEntity().getLocation().distanceSquared(player.getLocation()) > distance) return;
+
+        ServerPlayer entityPlayer = ((CraftPlayer)player).getHandle();
+        entityPlayer.connection.send(new ClientboundAddEntityPacket(armorStand, 0, CraftLocation.toBlockPosition(armorStand.getBukkitEntity().getLocation())));
+        entityPlayer.connection.send(new ClientboundSetEntityDataPacket(armorStand.getId(), armorStand.getEntityData().getNonDefaultValues()));
+
+        entityPlayer.connection.send(new ClientboundAddEntityPacket(leashed, 0, CraftLocation.toBlockPosition(leashed.getBukkitEntity().getLocation())));
+        entityPlayer.connection.send(new ClientboundSetEntityDataPacket(leashed.getId(), leashed.getEntityData().getNonDefaultValues()));
+        if(!invisibleLeash) {
+            entityPlayer.connection.send(new ClientboundSetEntityLinkPacket(leashed, ((CraftEntity) getEntity()).getHandle()));
+        }
+        //client settings
+        players.add(player.getUniqueId());
+    }
+
+    @Override
+    public void spawn(boolean exception) {
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            if(exception && player.getUniqueId().equals(uuid)) continue;
+            spawn(player);
+        }
+    }
+
+    @Override
+    public void remove() {
+        for(UUID uuid : players){
+            Player player = Bukkit.getPlayer(uuid);
+            if(player == null) {
+                players.remove(uuid);
+                continue;
+            }
+            remove(player);
+        }
+        entitiesBalloon.remove(uuid);
+    }
+
+    @Override
+    public void remove(Player player) {
+        ServerGamePacketListenerImpl connection = ((CraftPlayer)player).getHandle().connection;
+        connection.send(new ClientboundRemoveEntitiesPacket(armorStand.getId(), leashed.getId()));
+        players.remove(player.getUniqueId());
+    }
+
+    @Override
+    public void setItem(ItemStack itemStack) {
+        if(isBigHead()){
+            setItemBigHead(itemStack);
+            return;
+        }
+        for (UUID uuid : players) {
+            ArrayList<Pair<EquipmentSlot, net.minecraft.world.item.ItemStack>> list = new ArrayList<>();
+            list.add(new Pair<>(EquipmentSlot.HEAD, CraftItemStack.asNMSCopy(itemStack)));
+            Player player = Bukkit.getPlayer(uuid);
+            if(player == null) {
+                players.remove(uuid);
+                continue;
+            }
+            ServerGamePacketListenerImpl connection = ((CraftPlayer)player).getHandle().connection;
+            connection.send(new ClientboundSetEquipmentPacket(armorStand.getId(), list));
+        }
+    }
+
+    public void setItemBigHead(ItemStack itemStack) {
+        ArrayList<Pair<EquipmentSlot, net.minecraft.world.item.ItemStack>> list = new ArrayList<>();
+        list.add(new Pair<>(EquipmentSlot.MAINHAND, CraftItemStack.asNMSCopy(itemStack)));
+        for (UUID uuid : players) {
+            Player player = Bukkit.getPlayer(uuid);
+            if(player == null) {
+                players.remove(uuid);
+                continue;
+            }
+            ServerGamePacketListenerImpl connection = ((CraftPlayer)player).getHandle().connection;
+            connection.send(new ClientboundSetEquipmentPacket(armorStand.getId(), list));
+        }
+    }
+
+    @Override
+    public void lookEntity() {
+        float yaw = getEntity().getLocation().getYaw();
+        for (UUID uuid : players) {
+            Player player = Bukkit.getPlayer(uuid);
+            if(player == null) {
+                players.remove(uuid);
+                continue;
+            }
+            ServerGamePacketListenerImpl connection = ((CraftPlayer) player).getHandle().connection;
+            connection.send(new ClientboundRotateHeadPacket(armorStand, (byte) (yaw * 256 / 360)));
+            connection.send(new ClientboundMoveEntityPacket.Rot(armorStand.getId(), (byte) (yaw * 256 / 360), /*(byte) (pitch * 256 / 360)*/(byte)0, true));
+            connection.send(new ClientboundRotateHeadPacket(leashed, (byte) (yaw * 256 / 360)));
+            connection.send(new ClientboundMoveEntityPacket.Rot(leashed.getId(), (byte) (yaw * 256 / 360), /*(byte) (pitch * 256 / 360)*/(byte)0, true));
+        }
+    }
+
+    protected void teleport(Location location) {
+        leashed.snapTo(location.getX(), location.getY(), location.getZ(), location.getYaw(), location.getPitch());
+        armorStand.snapTo(location.getX(), location.getY() - 1.3, location.getZ(), location.getYaw(), location.getPitch());
+    }
+
+    @Override
+    public void update(){
+        if(isBigHead()){
+            updateBigHead();
+            return;
+        }
+        LivingEntity owner = getEntity();
+        if(armorStand == null) return;
+        if(leashed == null) return;
+        Location stand = leashed.getBukkitEntity().getLocation();
+        Location distance2 = stand.clone();
+        Location distance1 = owner.getLocation().clone();
+
+        Location standToLoc = motion.follow(distance1, distance2, space, SQUARED_WALKING, false);
+        armorStand.setHeadPose(new Rotations(armorStand.getHeadPose().x() + motion.pitch(), armorStand.getHeadPose().y(), armorStand.getHeadPose().z() + motion.roll()));
+        Location newLocation = standToLoc.clone();
+        teleport(newLocation);
+        for(UUID uuid : players){
+            Player player = Bukkit.getPlayer(uuid);
+            if(player == null) {
+                players.remove(uuid);
+                continue;
+            }
+            ServerPlayer p = ((CraftPlayer)player).getHandle();
+            if(!invisibleLeash) {
+                p.connection.send(new ClientboundSetEntityLinkPacket(leashed, ((CraftEntity) getEntity()).getHandle()));
+            }
+            p.connection.send(new ClientboundSetEntityDataPacket(armorStand.getId(), armorStand.getEntityData().getNonDefaultValues()));
+            p.connection.send(new ClientboundTeleportEntityPacket(leashed.getId(), PositionMoveRotation.of(leashed), Collections.emptySet(),  false));
+            p.connection.send(new ClientboundTeleportEntityPacket(armorStand.getId(), PositionMoveRotation.of(armorStand), Collections.emptySet(),  false));
+        }
+    }
+
+    public void updateBigHead(){
+        LivingEntity owner = getEntity();
+        if(armorStand == null) return;
+        if(leashed == null) return;
+        Location stand = leashed.getBukkitEntity().getLocation();
+        Location distance2 = stand.clone();
+        Location distance1 = owner.getLocation().clone();
+
+        Location standToLoc = motion.follow(distance1, distance2, space, SQUARED_WALKING, false);
+        armorStand.setRightArmPose(new Rotations(armorStand.getRightArmPose().x() + motion.pitch(), armorStand.getRightArmPose().y(), armorStand.getRightArmPose().z() + motion.roll()));
+        Location newLocation = standToLoc.clone();
+        leashed.snapTo(newLocation.getX(), newLocation.getY(), newLocation.getZ(), newLocation.getYaw(), newLocation.getPitch());
+        armorStand.snapTo(newLocation.getX(), newLocation.getY() - 1.3, newLocation.getZ(), newLocation.getYaw(), newLocation.getPitch());
+        for(UUID uuid : players){
+            Player player = Bukkit.getPlayer(uuid);
+            if(player == null) {
+                players.remove(uuid);
+                continue;
+            }
+            ServerPlayer p = ((CraftPlayer)player).getHandle();
+            if(!invisibleLeash) {
+                p.connection.send(new ClientboundSetEntityLinkPacket(leashed, ((CraftEntity) getEntity()).getHandle()));
+            }
+            p.connection.send(new ClientboundSetEntityDataPacket(armorStand.getId(), armorStand.getEntityData().getNonDefaultValues()));
+            p.connection.send(new ClientboundTeleportEntityPacket(leashed.getId(), PositionMoveRotation.of(leashed), Collections.emptySet(),  false));
+            p.connection.send(new ClientboundTeleportEntityPacket(armorStand.getId(), PositionMoveRotation.of(armorStand), Collections.emptySet(),  false));
+        }
+    }
+
+    @Override
+    public void rotate(boolean rotation, RotationType rotationType, float rotate) {
+        if(isBigHead()){
+            rotateBigHead(rotation, rotationType, rotate);
+            return;
+        }
+        if(!rotation) return;
+        switch (rotationType){
+            case RIGHT:
+                armorStand.setHeadPose(new Rotations(armorStand.getHeadPose().x(), armorStand.getHeadPose().y() + rotate, armorStand.getHeadPose().z()));
+                break;
+            case UP:
+                armorStand.setHeadPose(new Rotations(armorStand.getHeadPose().x() + rotate, armorStand.getHeadPose().y(), armorStand.getHeadPose().z()));
+                break;
+            case ALL:
+                armorStand.setHeadPose(new Rotations(armorStand.getHeadPose().x() + rotate, armorStand.getHeadPose().y() + rotate, armorStand.getHeadPose().z()));
+                break;
+        }
+        for(UUID uuid : players){
+            Player player = Bukkit.getPlayer(uuid);
+            if(player == null) {
+                players.remove(uuid);
+                continue;
+            }
+            ((CraftPlayer)player).getHandle().connection.send(new ClientboundSetEntityDataPacket(armorStand.getId(), armorStand.getEntityData().getNonDefaultValues()));
+        }
+    }
+
+    public void rotateBigHead(boolean rotation, RotationType rotationType, float rotate) {
+        if(!rotation) return;
+        switch (rotationType){
+            case RIGHT:
+                armorStand.setRightArmPose(new Rotations(armorStand.getRightArmPose().x(), armorStand.getRightArmPose().y() + rotate, armorStand.getRightArmPose().z()));
+                break;
+            case UP:
+                armorStand.setRightArmPose(new Rotations(armorStand.getRightArmPose().x() + rotate, armorStand.getRightArmPose().y(), armorStand.getRightArmPose().z()));
+                break;
+            case ALL:
+                armorStand.setRightArmPose(new Rotations(armorStand.getRightArmPose().x() + rotate, armorStand.getRightArmPose().y() + rotate, armorStand.getRightArmPose().z()));
+                break;
+        }
+        for(UUID uuid : players){
+            Player player = Bukkit.getPlayer(uuid);
+            if(player == null) {
+                players.remove(uuid);
+                continue;
+            }
+            ((CraftPlayer)player).getHandle().connection.send(new ClientboundSetEntityDataPacket(armorStand.getId(), armorStand.getEntityData().getNonDefaultValues()));
+        }
+    }
+
+    public double getDistance() {
+        return distance;
+    }
+}
